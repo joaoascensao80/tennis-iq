@@ -5,6 +5,75 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.1.0] — 2026-11-30
+
+Resposta ponto por ponto à auditoria do protótipo *Tennis IQ Tactical
+Edition*. O mapa completo das dez prioridades está em
+[REQUIREMENTS.md](REQUIREMENTS.md), secção 0.
+
+### Corrigido
+
+- **Resultados de set impossíveis eram aceites.** A validação verificava
+  apenas «seis jogos com dois de diferença», pelo que 7:0 ou 8:3 passavam na
+  introdução manual e na edição. Passa a aceitar só os resultados que um set
+  pode realmente ter: 6:0 a 6:4, 7:5 e 7:6, e os equivalentes deslocados no
+  pro set. O erro indica o resultado recusado.
+- **Resultado podia divergir do marcador.** O resultado deixa de ser escolhido
+  à mão: decorre do marcador e, quando o formato não foi cumprido, do motivo
+  de fim. Sem desistência nem falta de comparência, um encontro incompleto é
+  inconclusivo, ao terminar e ao editar.
+- **Importação JSON aceitava quase tudo.** A validação passa a verificar cada
+  registo — nome, data, resultado, identificadores repetidos, registo de
+  pontos — e a confirmação resume o que vai ser importado antes de substituir.
+- **Dados fictícios misturavam-se com os reais.** Os encontros de demonstração
+  ficam marcados, aparecem assinalados em todas as listas, podem ser excluídos
+  dos indicadores e removidos sozinhos. Carregar a demonstração deixou de
+  apagar os encontros reais.
+- **Renomear um adversário partia o histórico.** Cada adversário passa a ter um
+  identificador permanente; o agrupamento e a memória de eficácia usam-no.
+
+### Adicionado
+
+- **Contraindicações por padrão tático.** Cada uma das 20 regras declara
+  quando *não* deve ser usada, visível no plano em «Quando não usar». Cada
+  padrão tem agora os sete campos pedidos na auditoria: identificador,
+  descrição, condições de aplicação, contraindicações, requisitos técnicos
+  próprios, teste de validação e recomendações de execução.
+- **Mão dominante.** O motor inverte a geometria do serviço e da diagonal de
+  trabalho para adversários canhotos, e emite um aviso específico.
+- **Mobilidade em dois eixos.** Deslocação lateral e entrada no campo passam a
+  ser avaliadas em separado e acionam táticas diferentes: a lateral abre
+  ângulos, a frontal pede variação de profundidade e bola curta.
+- **Confirmação do perfil herdado.** Um perfil carregado de um encontro
+  anterior fica assinalado como por confirmar, com ação explícita para o
+  validar ou corrigir durante o aquecimento.
+- **Motivo de fim do encontro.** Fim normal, desistência de qualquer dos
+  jogadores, falta de comparência ou interrupção, com o resultado a decorrer
+  daí. O motivo aparece nas listas.
+- **Encontro em curso num só ecrã.** Marcador, evolução, estratégia atual,
+  próximo servidor e revisão tática deixaram de estar em vistas separadas.
+- **Observação isolada ou tendência.** A memória distingue uma ou duas
+  avaliações de um padrão consolidado, e di-lo no plano em vez de apresentar
+  ambos com o mesmo peso.
+- **Dashboard com filtros globais** de competição, piso e período, aplicados a
+  todos os indicadores da vista.
+- **Média móvel da taxa de vitória** sobreposta à série acumulada: a primeira
+  diz onde se chegou, a segunda como se está agora.
+- **Recuperação e gestão de vantagem** medidas em separado: o que acontece
+  depois de perder o primeiro set e depois de o ganhar.
+
+### Alterado
+
+- A revisão tática passou para um módulo partilhado (`src/ui/views/review.js`),
+  usado pelo ecrã do encontro e pelo da tática.
+- As verificações automáticas passaram de 33 para 55 e cobrem agora validação
+  de resultados, coerência, importação, identidade de adversários, geometria
+  por mão dominante, contraindicações e os indicadores novos.
+- A documentação passa a ser mantida contra o briefing de auditoria, com o
+  mapa das dez prioridades e uma lista explícita do que falta.
+
+---
+
 ## [2.0.0] — 2026-11-30
 
 Reescrita completa. A aplicação passa de um ficheiro HTML único para um

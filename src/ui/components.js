@@ -8,7 +8,7 @@
 
 import { html, raw, esc, formatDate } from '../core/dom.js';
 import { icon } from '../core/icons.js';
-import { RESULTS } from '../domain/model.js';
+import { RESULTS, ENDINGS } from '../domain/model.js';
 import { compactScore } from '../domain/scoring.js';
 
 /** Cartao com cabecalho opcional. */
@@ -84,11 +84,11 @@ export function segmented({ name, action, options, value, extra = {}, variant = 
 
 /** Linha de avaliacao: rotulo com icone + controlo segmentado. */
 export function ratingRow({ label, iconName, name, action, options, value, extra }) {
-  // Escalas com rotulos longos passam a ocupar a largura toda, em vez de
-  // ficarem truncadas ao lado do titulo.
-  const longScale = options.some((option) => option.length > 9);
+  // Escalas ou rotulos longos passam a ocupar a largura toda, em vez de
+  // ficarem truncados ou partidos a meio da palavra.
+  const stack = options.some((option) => option.length > 9) || label.length > 12;
   return html`
-    <div class="rating-row ${longScale ? 'rating-row--stack' : ''}">
+    <div class="rating-row ${stack ? 'rating-row--stack' : ''}">
       <span class="rating-row__label">${iconName ? raw(icon(iconName)) : ''}${label}</span>
       ${raw(segmented({ name, action, options, value, extra }))}
     </div>
@@ -197,13 +197,23 @@ export function matchRow(match, { action = 'history:open' } = {}) {
     match.result === RESULTS.WIN ? 'pill--good' : match.result === RESULTS.LOSS ? 'pill--bad' : '';
   const label =
     match.result === RESULTS.WIN ? 'Vitória' : match.result === RESULTS.LOSS ? 'Derrota' : 'Inconclusivo';
+  const ending = ENDINGS.find((e) => e.key === match.ending);
+  const marks = [
+    ending && ending.short ? `<span class="pill pill--warn">${esc(ending.short)}</span>` : '',
+    match.demo ? '<span class="pill pill--warn">demo</span>' : '',
+  ].join('');
 
   return html`
     <button type="button" class="list__row ${resultClass}" data-action="${action}" data-id="${match.id}">
       <span class="list__flag"></span>
-      <span>
+      <span class="list__body">
         <span class="list__title">${match.opponent || 'Sem nome'}</span>
-        <span class="list__sub">${formatDate(match.date)} · ${match.surface} · ${match.venue}</span>
+        <span class="list__sub">
+          <span
+            >${formatDate(match.date)} · ${match.surface}${match.venue === 'Coberto' ? ' · coberto' : ''}</span
+          >
+          ${raw(marks)}
+        </span>
       </span>
       <span class="list__end">
         <span class="pill ${pillClass}">${label}</span>
@@ -243,8 +253,21 @@ export function planCard(plan, { showEvidence = true } = {}) {
                       `${tactic.memory.effective} eficaz / ${tactic.memory.ineffective} ineficaz</span>`,
                   )
                 : ''}
+              ${tactic.evidence && tactic.evidence.kind !== 'none'
+                ? raw(
+                    `<span class="pill ${tactic.evidence.kind === 'trend' ? 'pill--neutral' : 'pill--warn'}">` +
+                      `${esc(tactic.evidence.label)}</span>`,
+                  )
+                : ''}
               ${tactic.live === 'Eficaz' ? raw('<span class="pill pill--good">confirmada hoje</span>') : ''}
             </div>
+            ${tactic.against?.length
+              ? raw(
+                  `<details class="plan__against"><summary>Quando não usar</summary><ul class="plan__cues">` +
+                    tactic.against.map((item) => `<li>${esc(item)}</li>`).join('') +
+                    `</ul></details>`,
+                )
+              : ''}
             ${showEvidence && tactic.trigger ? raw(`<p class="plan__why">${esc(tactic.trigger)}</p>`) : ''}
           </div>
         </div>
@@ -271,22 +294,30 @@ export function checkItem({ id, text, checked, action }) {
   `;
 }
 
-/** Grafico de linha simples (taxa de vitoria acumulada). */
-export function lineChart(series, { label = '' } = {}) {
+/**
+ * Grafico de linha da taxa de vitoria.
+ *
+ * Mostra a serie acumulada e, quando fornecida, a media movel por cima: a
+ * primeira diz onde se chegou, a segunda diz como se esta agora.
+ */
+export function lineChart(series, { label = '', moving = null } = {}) {
   if (series.length < 2) return empty('Precisas de pelo menos dois encontros concluídos.', 'trend');
 
   const width = 600;
   const height = 170;
   const padX = 34;
   const padY = 18;
-  const points = series.map((point, index) => {
-    const x = padX + (index / (series.length - 1)) * (width - padX - 12);
-    const y = padY + (1 - point.value / 100) * (height - padY * 2);
-    return [Math.round(x), Math.round(y)];
-  });
+  const project = (values) =>
+    values.map((point, index) => {
+      const x = padX + (index / (values.length - 1)) * (width - padX - 12);
+      const y = padY + (1 - point.value / 100) * (height - padY * 2);
+      return [Math.round(x), Math.round(y)];
+    });
 
+  const points = project(series);
   const line = points.map((p) => p.join(',')).join(' ');
   const area = `${padX},${height - padY} ${line} ${points.at(-1)[0]},${height - padY}`;
+  const movingPoints = moving && moving.length === series.length ? project(moving) : null;
 
   return html`
     <svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${label || 'Evolução da taxa de vitória'}">
@@ -303,13 +334,22 @@ export function lineChart(series, { label = '' } = {}) {
       <polygon points="${area}" fill="var(--accent-soft)" opacity="0.55" />
       <polyline points="${line}" fill="none" stroke="var(--green-600)" stroke-width="3"
                 stroke-linejoin="round" stroke-linecap="round" />
-      ${raw(
-        points
-          .map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="var(--green-600)" />`)
-          .join(''),
-      )}
+      ${movingPoints
+        ? raw(
+            `<polyline points="${movingPoints.map((p) => p.join(',')).join(' ')}" fill="none" ` +
+              `stroke="var(--clay-500)" stroke-width="2.5" stroke-dasharray="6 4" ` +
+              `stroke-linejoin="round" stroke-linecap="round" />`,
+          )
+        : ''}
+      ${raw(points.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="3.2" fill="var(--green-600)" />`).join(''))}
     </svg>
-    <p class="xsmall muted">Taxa de vitória acumulada, do encontro mais antigo para o mais recente.</p>
+    <div class="chart__legend">
+      <span><i class="chart__swatch" style="background:var(--green-600)"></i> Acumulada</span>
+      ${movingPoints
+        ? raw('<span><i class="chart__swatch" style="background:var(--clay-500)"></i> Média móvel (5 encontros)</span>')
+        : ''}
+    </div>
+    <p class="xsmall muted">Do encontro mais antigo para o mais recente.</p>
   `;
 }
 

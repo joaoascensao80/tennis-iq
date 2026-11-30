@@ -1,15 +1,35 @@
 # REQUIREMENTS.md — Requisitos funcionais
 
-> **Nota sobre a fonte dos requisitos.** O briefing funcional referido nas
-> instruções não veio entre os ficheiros entregues (a pasta continha o ZIP da
-> versão 1.1, o protótipo HTML anterior e três mockups). Este documento foi
-> reconstruído a partir de: README da versão 1.1, leitura integral do código
-> da versão 1.1, e os três mockups em `docs/mockups/`. Os requisitos marcados
-> com **(M)** vêm dos mockups e não existiam no código anterior; os marcados
-> com **(N)** são propostas novas assinaladas como tal.
->
-> **Quando o briefing estiver disponível, este documento deve ser confrontado
-> com ele e corrigido.** As divergências prováveis estão listadas na secção 9.
+> **Fonte dos requisitos.** Este documento é mantido contra o briefing
+> funcional de auditoria ao protótipo *Tennis IQ Tactical Edition*
+> (`legacy/prototipo-tatica.html`), que define dez prioridades. A secção 0
+> mapeia cada prioridade para os requisitos que a realizam e diz em que estado
+> está. As fontes complementares são o README e o código da versão 1.1
+> (`legacy/`) e os mockups (`docs/mockups/`); requisitos marcados com **(M)**
+> vêm dos mockups e **(N)** são propostas acrescentadas por análise.
+
+---
+
+## 0. Mapa das prioridades da auditoria
+
+| # | Prioridade | Requisitos | Estado |
+| --- | --- | --- | --- |
+| 1 | Motor tático modular, hierarquizado, cruzando capacidades próprias, perfil, vulnerabilidades, histórico e evidência do encontro | RF-10 a RF-19, RF-60 a RF-64 | ✅ 20 regras, 9 famílias, catálogo separado da aritmética; cada padrão com os sete campos pedidos |
+| 2 | Avaliação do adversário: mão dominante, vulnerabilidades múltiplas, mobilidade lateral e frontal, botões diretos, confirmação em campo | RF-01 a RF-09 | ✅ |
+| 3 | Perfil próprio que condicione efetivamente a estratégia | RF-100, RF-101 | ✅ exequibilidade por competência |
+| 4 | Validação tática: hipóteses testáveis, quatro estados, recálculo | RF-20 a RF-22, RF-50 a RF-57 | ✅ |
+| 5 | Encontro em curso num só ecrã; distinguir execução, estratégia e adaptação; decisões ligadas ao marcador | RF-30 a RF-45, RF-50 a RF-56 | ✅ |
+| 6 | Competições obrigatórias, criação no formulário, duplicados, arquivo | RF-90 a RF-95 | ✅ |
+| 7 | Memória competitiva: identificadores permanentes, eficácia histórica, isolado vs recorrente | RF-60 a RF-66 | ✅ |
+| 8 | Dashboard: filtros globais, competição, eficácia, média móvel, recuperação e gestão de vantagem | RF-70 a RF-77 | ✅ |
+| 9 | Correções técnicas: validação de sets, coerência de resultado, desistências, importação, ordenação, identificação, dados fictícios, formulários | RF-38, RF-43, RF-46, RF-84, RF-85, RF-106, RF-112, RN-01 a RN-12 | ✅ |
+| 10 | Arquitetura separada, publicação, testes automáticos, documentação | secção 4 e ARCHITECTURE.md | ✅ 55 verificações automáticas |
+
+A arquitetura proposta na auditoria — aplicação web mobile-first, GitHub,
+Vercel e Supabase — foi confirmada como adequada. A justificação está em
+ARCHITECTURE.md, secção 2, com a única divergência: não se usa ferramenta de
+construção, por a pasta estar numa drive sincronizada e por a publicação na
+Vercel ficar sem nenhum passo que possa falhar.
 
 ---
 
@@ -44,14 +64,16 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 
 | # | Requisito | Estado |
 | --- | --- | --- |
-| RF-01 | Avaliar oito características do adversário em escalas de três níveis: direita, esquerda, serviço, resposta, mobilidade, rede, consistência, estilo. | ✅ |
+| RF-01 | Avaliar nove características do adversário em escalas de três níveis: direita, esquerda, serviço, resposta, deslocação lateral, entrada no campo, rede, consistência, estilo. | ✅ |
 | RF-02 | Avaliar com um toque, em controlo segmentado, sem menus. **(M)** | ✅ |
 | RF-03 | Registar as bolas que o incomodam (seleção múltipla): alta, baixa, rápida, lenta, profunda, curta, com ângulo. | ✅ |
 | RF-04 | Registar observações em texto livre sobre o adversário. | ✅ |
 | RF-05 | Avaliar sem criar encontro, para preparação antecipada. | ✅ |
 | RF-06 | Ao criar um encontro contra um adversário já conhecido, carregar automaticamente o perfil do encontro anterior. | ✅ |
+| RF-06b | O perfil carregado fica assinalado como por confirmar, com ação explícita para confirmar ou corrigir em campo. | ✅ |
 | RF-07 | Indicar quantas características estão avaliadas e distinguir plano provisório de plano completo. | ✅ |
-| RF-08 | Registar a mão do adversário (destro/canhoto) e ajustar os lados nas recomendações. **(N)** | ○ |
+| RF-08 | Registar a mão dominante e ajustar a geometria das recomendações de serviço e direção. | ✅ |
+| RF-09 | Distinguir deslocação lateral de entrada no campo, acionando táticas diferentes. | ✅ |
 
 ### 3.2 Plano de jogo
 
@@ -66,6 +88,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-16 | Recomendar posicionamento base adequado ao perfil. | ✅ |
 | RF-17 | Ajustar prioridades ao piso e às condições de jogo. | ✅ |
 | RF-18 | Mostrar as alternativas em espera e as regras não aplicáveis, a pedido. | ✅ |
+| RF-18b | Cada padrão apresenta as suas contraindicações: quando não o usar. | ✅ |
 | RF-19 | Apresentar as regras de base do jogador, independentes do adversário. | ✅ |
 
 ### 3.3 Testes nos primeiros jogos
@@ -96,6 +119,8 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-43 | Terminar o encontro; se o formato não estiver concluído, pedir o resultado. | ✅ |
 | RF-44 | Registar notas e a estratégia efetivamente utilizada. | ✅ |
 | RF-45 | Classificar cada ponto (winner, erro forçado, erro não forçado, ace, dupla falta), opcionalmente. **(N)** | ◐ — etiquetas registadas; sem painel de análise dedicado |
+| RF-46 | Registar como terminou o encontro: fim normal, desistência de qualquer dos jogadores, falta de comparência ou interrupção. | ✅ |
+| RF-47 | O marcador, a estratégia atual, o próximo servidor, a evolução e a revisão tática no mesmo ecrã. | ✅ |
 
 ### 3.5 Revisão durante o encontro
 
@@ -120,6 +145,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-63 | Usar também a memória global, com peso reduzido. **(N)** | ✅ |
 | RF-64 | Mostrar no plano quantas vezes cada tática foi eficaz e ineficaz contra este adversário. | ✅ |
 | RF-65 | Cruzar eficácia com piso. **(N)** | ○ |
+| RF-66 | Distinguir observação isolada de tendência recorrente na apresentação da memória. | ✅ |
 
 ### 3.7 Desempenho
 
@@ -131,7 +157,9 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-73 | Desempenho por piso, por estilo de adversário, por condições, por horário e por competição. | ✅ |
 | RF-74 | Padrões detetados automaticamente, apenas quando há dados que os sustentem. **(M)** | ✅ |
 | RF-75 | Eficácia histórica de cada tática. **(N)** | ✅ |
-| RF-76 | Filtrar todos os indicadores por competição. | ✅ |
+| RF-76 | Filtrar todos os indicadores por competição, piso e período, de forma global à vista. | ✅ |
+| RF-77 | Média móvel da taxa de vitória sobreposta à série acumulada. | ✅ |
+| RF-78 | Recuperação após perder o primeiro set e gestão da vantagem depois de o ganhar, medidas em separado. | ✅ |
 
 ### 3.8 Histórico e adversários
 
@@ -167,7 +195,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-103 | Ligar ou desligar as etiquetas por ponto. **(N)** | ✅ |
 | RF-104 | Escolher o tema: automático, claro ou escuro. **(N)** | ✅ |
 | RF-105 | Definir o nome a mostrar no marcador. **(N)** | ✅ |
-| RF-106 | Carregar uma temporada de demonstração e limpar todos os dados. **(N)** | ✅ |
+| RF-106 | Carregar uma temporada de demonstração sem tocar nos dados reais, com os encontros fictícios marcados e removíveis sozinhos. | ✅ |
 
 ### 3.11 Dados
 
@@ -175,7 +203,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | --- | --- | --- |
 | RF-110 | Exportar uma cópia integral em JSON. | ✅ |
 | RF-111 | Exportar o histórico em CSV, incluindo competição e eficácia. | ✅ |
-| RF-112 | Restaurar uma cópia JSON, com validação e confirmação. | ✅ |
+| RF-112 | Restaurar uma cópia JSON, com validação detalhada por registo e confirmação que resume o que vai ser importado. | ✅ |
 | RF-113 | Ler automaticamente os dados da versão 1.1 existentes no mesmo navegador. | ✅ |
 | RF-114 | Modo online opcional, privado, com sincronização entre dispositivos. | ✅ |
 | RF-115 | Nunca sobrescrever em silêncio alterações feitas noutro dispositivo. | ✅ |
@@ -203,7 +231,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 
 | # | Regra |
 | --- | --- |
-| RN-01 | Um set ganha-se com 6 jogos e dois de diferença, ou 7-6 por tie-break (8 e 9-8 no pro set). |
+| RN-01 | Os únicos resultados de set possíveis são 6:0 a 6:4, 7:5 e 7:6 (8:0 a 8:6, 9:7 e 9:8 no pro set). Resultados como 7:0 ou 8:3 são recusados. |
 | RN-02 | O tie-break joga-se a 7 pontos com dois de diferença; o super tie-break do set decisivo, a 10. |
 | RN-03 | O serviço alterna a cada jogo; no tie-break, um ponto e depois de dois em dois. |
 | RN-04 | Só existe um encontro em curso de cada vez. |
@@ -214,6 +242,9 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RN-09 | Uma tática marcada como ineficaz hoje não volta a ser sugerida neste encontro. |
 | RN-10 | Alterar o marcador na edição descarta a sequência ponto a ponto, para não guardar uma evolução falsa. |
 | RN-11 | No modo online, uma gravação é recusada se a versão em base não for a que a sessão leu. |
+| RN-12 | O resultado nunca é escolhido à mão: decorre do marcador e, se o formato não foi cumprido, do motivo de fim. Sem desistência nem falta de comparência, um encontro incompleto é inconclusivo. |
+| RN-13 | Cada adversário tem um identificador permanente. Renomeá-lo não parte o histórico nem a memória de eficácia. |
+| RN-14 | Encontros de demonstração ficam marcados e nunca se misturam com os reais: podem ser removidos sem afetar o restante histórico. |
 
 ## 6. Interface — requisitos de orientação gráfica
 
@@ -250,20 +281,24 @@ Derivados dos mockups em `docs/mockups/`.
   depois de recarregar.
 - Não está prevista utilização simultânea em dois dispositivos.
 
-## 9. Questões em aberto para confronto com o briefing
+## 9. Decisões tomadas sobre pontos não fechados pela auditoria
 
-1. **Classificação de pontos** — os mockups mostram apenas botões de jogo;
-   o registo ponto a ponto com etiquetas foi inferido do marcador «40 – 30».
-   Confirmar se se pretende análise de pontos (percentagem de primeiro
-   serviço, winners por erro não forçado) e com que detalhe.
-2. **Pares** — assumido fora de âmbito.
-3. **Mão do adversário** — RF-08 não está implementado; confirmar se é
-   requisito.
-4. **Objetivos e metas** — nenhuma fonte menciona definição de objetivos por
-   temporada; confirmar.
-5. **Condições meteorológicas** — está registado outdoor/coberto, mas não
-   vento, temperatura ou luz, que o motor poderia usar.
-6. **Número de prioridades do plano** — fixado em três, como nos mockups.
-   Confirmar se deve ser configurável.
-7. **Exportação** — JSON e CSV. Confirmar se é esperado PDF ou relatório
-   por encontro.
+| Ponto | Decisão | Razão |
+| --- | --- | --- |
+| Número de prioridades no plano | Fixado em três | É o que os mockups mostram e o que se consegue reter entre pontos. Alterável num argumento de `buildPlan`. |
+| Classificação de pontos | Etiquetas opcionais, desligadas por omissão | O registo ponto a ponto já suporta break points e tie-breaks; etiquetar cada ponto custa tempo em campo e só compensa a quem o quiser. Falta o painel de análise que as explore. |
+| Pares (doubles) | Fora de âmbito | Nada na auditoria o pede e o motor assume um adversário. |
+| Condições meteorológicas | Apenas outdoor/coberto | Vento e luz teriam efeito tático real, mas exigem registo manual a cada encontro. Fica assinalado como extensão. |
+| Objetivos por temporada | Não implementado | Não consta da auditoria. |
+| Exportação | JSON e CSV | PDF por encontro não consta da auditoria. |
+| Ferramenta de construção | Nenhuma | Ver ARCHITECTURE.md, secção 2. |
+
+## 10. O que a auditoria pede e ainda não está feito
+
+| Ponto | Estado | Nota |
+| --- | --- | --- |
+| Análise dos pontos etiquetados (RF-45) | Parcial | As etiquetas são guardadas e exportadas, mas não há painel que calcule percentagem de primeiro serviço ou rácio winner/erro. |
+| Eficácia tática cruzada com piso (RF-65) | Por fazer | A memória cruza tática e adversário. Cruzar com piso exige mais volume de encontros para ter significado. |
+| Renovação automática da sessão online (RF-116) | Por fazer | Recarregar a página obriga a autenticar de novo. |
+| Resolução assistida de conflitos de sincronização (RF-117) | Por fazer | Em conflito, a aplicação bloqueia e pede exportação manual. |
+| Auditoria formal de acessibilidade (RNF-09) | Por fazer | Focos visíveis, `aria-pressed` e regiões de estado estão implementados; falta validação com leitor de ecrã. |

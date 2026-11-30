@@ -75,7 +75,8 @@ export const OPPONENT_TRAITS = [
   { key: 'bh', label: 'Esquerda', icon: 'racket', scale: ['Fraca', 'Média', 'Forte'] },
   { key: 'serve', label: 'Serviço', icon: 'serve', scale: ['Fraco', 'Médio', 'Forte'] },
   { key: 'ret', label: 'Resposta', icon: 'refresh', scale: ['Fraca', 'Média', 'Forte'] },
-  { key: 'move', label: 'Mobilidade', icon: 'run', scale: ['Limitada', 'Normal', 'Boa'] },
+  { key: 'moveLat', label: 'Deslocação lateral', icon: 'run', scale: ['Limitada', 'Normal', 'Boa'] },
+  { key: 'moveFwd', label: 'Entrada no campo', icon: 'run', scale: ['Limitada', 'Normal', 'Boa'] },
   { key: 'net', label: 'Rede', icon: 'net', scale: ['Pouca', 'Regular', 'Forte'] },
   { key: 'cons', label: 'Consistência', icon: 'refresh', scale: ['Baixa', 'Média', 'Alta'] },
   {
@@ -89,6 +90,54 @@ export const OPPONENT_TRAITS = [
 
 /** Traços usados para medir a completude da avaliação (exclui estilo). */
 export const CORE_TRAITS = OPPONENT_TRAITS.filter((t) => t.ordinal !== false).map((t) => t.key);
+
+/**
+ * Mobilidade global: o pior dos dois eixos conhecidos.
+ * Usada pelas regras que não distinguem a direção do deslocamento.
+ */
+export function overallMove(profile) {
+  const scale = ['Limitada', 'Normal', 'Boa'];
+  const values = [profile?.moveLat, profile?.moveFwd].map((v) => scale.indexOf(v)).filter((i) => i >= 0);
+  return values.length ? scale[Math.min(...values)] : '';
+}
+
+/**
+ * Como terminou o encontro. Determina o resultado quando o formato não foi
+ * cumprido, garantindo coerência entre marcador e resultado registado.
+ */
+export const ENDINGS = [
+  { key: 'normal', label: 'Chegou ao fim', short: '' },
+  { key: 'retired-opponent', label: 'Desistência do adversário', short: 'des. adv.' },
+  { key: 'retired-me', label: 'Desistência minha', short: 'desisti' },
+  { key: 'walkover-opponent', label: 'Falta de comparência dele (W.O.)', short: 'W.O.' },
+  { key: 'walkover-me', label: 'Falta de comparência minha (W.O.)', short: 'W.O.' },
+  { key: 'interrupted', label: 'Interrompido', short: 'interrompido' },
+];
+export const ENDING_KEYS = ENDINGS.map((e) => e.key);
+
+/**
+ * Resultado coerente com o marcador e o motivo de fim.
+ *
+ * Um encontro cujo formato foi cumprido tem o resultado determinado pelo
+ * marcador — não é possível declarar outro. Um encontro que não chegou ao fim
+ * só tem vencedor se alguém desistiu ou faltou; caso contrário é inconclusivo.
+ *
+ * @param {string} ending  chave de ENDINGS
+ * @param {{complete: boolean, winner: 0|1|null}} live  leitura do marcador
+ */
+export function resultFor(ending, live) {
+  if (live?.complete) return live.winner === 0 ? RESULTS.WIN : RESULTS.LOSS;
+  switch (ending) {
+    case 'retired-opponent':
+    case 'walkover-opponent':
+      return RESULTS.WIN;
+    case 'retired-me':
+    case 'walkover-me':
+      return RESULTS.LOSS;
+    default:
+      return RESULTS.UNKNOWN;
+  }
+}
 
 /** Bolas que incomodam o adversário — multiplas em simultaneo. */
 export const UNCOMFORTABLE_BALLS = ['Alta', 'Baixa', 'Rápida', 'Lenta', 'Profunda', 'Curta', 'Com ângulo'];
@@ -160,6 +209,8 @@ export function emptyState() {
     matches: [],
     active: null,
     draftProfile: {},
+    /** Registo permanente de adversários: { id, name, createdAt }. */
+    opponents: [],
     own: {},
     competitions: DEFAULT_COMPETITIONS.map((name) => ({ name, archived: false })),
     settings: {
@@ -174,7 +225,33 @@ export function emptyState() {
 
 /** Perfil de adversario vazio. */
 export function emptyOpponentProfile() {
-  return { balls: [], hand: '', notes: '', observed: '' };
+  return { balls: [], hand: '', notes: '', observed: '', inheritedFrom: '', confirmedAt: '' };
+}
+
+/** Gera um identificador curto e estavel. */
+export function newId(prefix) {
+  return `${prefix}${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+/**
+ * Devolve o adversario com este nome, criando-o se ainda nao existir.
+ * O identificador e permanente: renomear um adversario nao parte o historico.
+ */
+export function ensureOpponent(state, name) {
+  const clean = String(name || '').normalize('NFC').trim().replace(/\s+/g, ' ');
+  if (!clean) return null;
+  state.opponents ||= [];
+  let entry = state.opponents.find((o) => nameKey(o.name) === nameKey(clean));
+  if (!entry) {
+    entry = { id: newId('o'), name: clean, createdAt: new Date().toISOString() };
+    state.opponents.push(entry);
+  }
+  return entry;
+}
+
+/** Nome atual de um adversario a partir do identificador. */
+export function opponentName(state, id, fallback = '') {
+  return state.opponents?.find((o) => o.id === id)?.name || fallback;
 }
 
 /**
@@ -201,6 +278,21 @@ export function normalizeState(input) {
   for (const match of [...state.matches, ...(state.active ? [state.active] : [])]) {
     if (match.competition && !state.competitions.some((c) => c.name === match.competition)) {
       state.competitions.push({ name: match.competition, archived: false });
+    }
+  }
+
+  // Registo permanente de adversarios. Encontros antigos sao associados pelo
+  // nome; a partir daqui passam a referir um identificador que nao muda.
+  state.opponents = Array.isArray(input?.opponents)
+    ? input.opponents
+        .filter((o) => o && o.name)
+        .map((o) => ({ id: o.id || newId('o'), name: String(o.name), createdAt: o.createdAt || '' }))
+    : [];
+  for (const match of [...state.matches, ...(state.active ? [state.active] : [])]) {
+    const entry = ensureOpponent(state, match.opponent);
+    if (entry) {
+      match.opponentId = entry.id;
+      match.opponent = entry.name;
     }
   }
 
@@ -251,6 +343,13 @@ export function normalizeMatch(input) {
   }
   delete match.profile.ball;
   if (!Array.isArray(match.profile.balls)) match.profile.balls = [];
+  // A mobilidade passou a distinguir deslocação lateral de entrada no campo.
+  if (match.profile.move) {
+    match.profile.moveLat ||= match.profile.move;
+    match.profile.moveFwd ||= match.profile.move;
+  }
+  delete match.profile.move;
+  if (!HANDS.includes(match.profile.hand)) match.profile.hand = '';
 
   match.score = normalizeScore(match);
 
@@ -272,6 +371,9 @@ export function normalizeMatch(input) {
   match.notes = match.notes || '';
   match.used = match.used || '';
   match.plan = Array.isArray(match.plan) ? match.plan : [];
+  match.ending = ENDING_KEYS.includes(match.ending) ? match.ending : 'normal';
+  // Marca os encontros fictícios, para nunca se misturarem com os reais.
+  match.demo = match.demo === true;
   if (!Object.values(RESULTS).includes(match.result)) {
     match.result = match.result === undefined ? undefined : RESULTS.UNKNOWN;
   }
@@ -325,9 +427,10 @@ function normalizeScore(match) {
 }
 
 /** Cria um encontro novo a partir do contexto do formulario. */
-export function createMatch(context, { profile = emptyOpponentProfile(), firstServer = 0 } = {}) {
+export function createMatch(context, { profile = emptyOpponentProfile(), firstServer = 0, opponentId = '' } = {}) {
   return normalizeMatch({
-    id: `m${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+    id: newId('m'),
+    opponentId,
     opponent: context.opponent,
     competition: context.competition,
     date: context.date,
@@ -344,6 +447,84 @@ export function createMatch(context, { profile = emptyOpponentProfile(), firstSe
     notes: '',
     used: '',
   });
+}
+
+/**
+ * Valida uma cópia JSON antes de a aceitar.
+ *
+ * A validação é deliberadamente detalhada: restaurar substitui tudo, e um
+ * ficheiro mal formado só deve ser descoberto antes, nunca depois. Devolve os
+ * problemas encontrados e um resumo do que seria importado.
+ *
+ * @returns {{ ok: boolean, errors: string[], warnings: string[], summary: object|null }}
+ */
+export function validateBackup(data) {
+  const errors = [];
+  const warnings = [];
+
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    return { ok: false, errors: ['O ficheiro não contém um objeto de dados.'], warnings, summary: null };
+  }
+  if (!Array.isArray(data.matches)) {
+    return { ok: false, errors: ['O ficheiro não tem uma lista de encontros.'], warnings, summary: null };
+  }
+  if (data.schema !== undefined && Number(data.schema) > SCHEMA_VERSION) {
+    warnings.push(
+      `A cópia foi criada por uma versão mais recente (esquema ${data.schema}). Alguns campos podem ser ignorados.`,
+    );
+  }
+
+  const seenIds = new Set();
+  let demo = 0;
+  let undated = 0;
+
+  data.matches.forEach((match, index) => {
+    const where = `Encontro ${index + 1}`;
+    if (!match || typeof match !== 'object') {
+      errors.push(`${where}: não é um registo válido.`);
+      return;
+    }
+    const name = match.opponent ?? match.opp;
+    if (typeof name !== 'string' || !name.trim()) errors.push(`${where}: sem nome de adversário.`);
+    if (match.id !== undefined) {
+      const id = String(match.id);
+      if (seenIds.has(id)) errors.push(`${where}: identificador repetido (${id}).`);
+      seenIds.add(id);
+    }
+    if (match.date && !/^\d{4}-\d{2}-\d{2}$/.test(match.date)) {
+      errors.push(`${where}: data em formato inesperado (${match.date}).`);
+    }
+    if (!match.date) undated += 1;
+    if (match.result !== undefined && !Object.values(RESULTS).includes(match.result)) {
+      errors.push(`${where}: resultado desconhecido (${match.result}).`);
+    }
+    const score = match.score;
+    if (score && typeof score === 'object' && score.log !== undefined && !Array.isArray(score.log)) {
+      errors.push(`${where}: registo de pontos corrompido.`);
+    }
+    if (match.demo === true) demo += 1;
+  });
+
+  if (data.competitions !== undefined && !Array.isArray(data.competitions)) {
+    errors.push('A lista de competições está corrompida.');
+  }
+  if (data.opponents !== undefined && !Array.isArray(data.opponents)) {
+    errors.push('A lista de adversários está corrompida.');
+  }
+  if (undated) warnings.push(`${undated} encontro(s) sem data; ficarão com a data de hoje.`);
+  if (demo) warnings.push(`${demo} encontro(s) marcados como demonstração.`);
+
+  return {
+    ok: errors.length === 0,
+    errors: errors.slice(0, 8),
+    warnings,
+    summary: {
+      matches: data.matches.length,
+      demo,
+      competitions: Array.isArray(data.competitions) ? data.competitions.length : 0,
+      exportedAt: typeof data.exportedAt === 'string' ? data.exportedAt : '',
+    },
+  };
 }
 
 /** Chave de comparacao de nomes (acentos e maiusculas ignorados). */

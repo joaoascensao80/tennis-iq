@@ -12,7 +12,15 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { createMatch, normalizeMatch, normalizeState, FORMATS } from '../src/domain/model.js';
+import {
+  createMatch,
+  normalizeMatch,
+  normalizeState,
+  validateBackup,
+  resultFor,
+  ensureOpponent,
+  FORMATS,
+} from '../src/domain/model.js';
 import {
   derive,
   addPoint,
@@ -22,12 +30,29 @@ import {
   gameLabel,
   pressure,
   compactScore,
+  setIsWon,
+  isPlausibleSetScore,
   ME,
   OPP,
 } from '../src/domain/scoring.js';
-import { buildContext, buildPlan, rank, buildMemory, decideRevision } from '../src/tactics/engine.js';
-import { TACTICS, CAUTIONS } from '../src/tactics/rules.js';
-import { record, opponents, patterns, competitiveIndicators } from '../src/domain/stats.js';
+import {
+  buildContext,
+  buildPlan,
+  rank,
+  buildMemory,
+  decideRevision,
+  evidenceLevel,
+} from '../src/tactics/engine.js';
+import { TACTICS, CAUTIONS, serveCue } from '../src/tactics/rules.js';
+import {
+  record,
+  opponents,
+  patterns,
+  competitiveIndicators,
+  movingWinRate,
+  firstSetSplit,
+} from '../src/domain/stats.js';
+import { demoMatches } from '../src/domain/demo.js';
 
 let passed = 0;
 const failures = [];
@@ -52,6 +77,15 @@ const context = {
 };
 
 const newMatch = (overrides = {}) => createMatch({ ...context, ...overrides });
+
+/** Versão local de nameKey, para não importar detalhes internos. */
+const nameKeyLike = (value) =>
+  String(value)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 
 /** Dá `count` pontos consecutivos a `side`. */
 function points(match, side, count) {
@@ -331,7 +365,7 @@ test('uma competência própria baixa retira a regra que depende dela', () => {
 
 test('o plano tem famílias distintas', () => {
   const state = baseState();
-  Object.assign(state.draftProfile, { bh: 'Fraca', move: 'Limitada', cons: 'Baixa', serve: 'Fraco' });
+  Object.assign(state.draftProfile, { bh: 'Fraca', moveLat: 'Limitada', cons: 'Baixa', serve: 'Fraco' });
   const plan = buildPlan(buildContext(state, null), 3);
   const families = plan.plan.map((t) => t.family);
   assert.equal(new Set(families).size, families.length, 'famílias repetidas no plano');
@@ -348,7 +382,7 @@ test('o piso altera as prioridades', () => {
 test('a memória por adversário influencia a ordem', () => {
   const state = baseState();
   state.draftProfile.bh = 'Fraca';
-  state.draftProfile.move = 'Limitada';
+  state.draftProfile.moveLat = 'Limitada';
   state.matches = [1, 2, 3].map((i) =>
     normalizeMatch({
       ...context,
@@ -381,7 +415,7 @@ test('uma tática marcada como ineficaz hoje sai do plano', () => {
 test('uma tática confirmada hoje fica em primeiro', () => {
   const state = baseState();
   const match = newMatch();
-  match.profile.move = 'Limitada';
+  match.profile.moveLat = 'Limitada';
   match.feedback['cross-deep'] = { value: 'Eficaz', atGame: 0 };
   state.active = match;
   const plan = buildPlan(buildContext(state, match), 3);
@@ -391,7 +425,7 @@ test('uma tática confirmada hoje fica em primeiro', () => {
 test('em ponto importante as opções seguras sobem', () => {
   const state = baseState();
   const match = newMatch();
-  match.profile.move = 'Limitada';
+  match.profile.moveLat = 'Limitada';
   state.active = match;
   const calm = rank(buildContext(state, match)).find((t) => t.id === 'cross-deep');
 
@@ -445,6 +479,269 @@ test('as agregações contam vitórias, derrotas e confronto direto', () => {
   const indicators = competitiveIndicators(matches);
   assert.equal(indicators.streak.kind, 'V');
   assert.equal(Array.isArray(patterns(matches)), true);
+});
+
+/* --- Validacao de resultados de set (auditoria, ponto 9) ------------------ */
+
+test('7:0 e outros resultados impossíveis são recusados', () => {
+  const cfg = FORMATS.bo3;
+  for (const games of [[7, 0], [8, 3], [6, 5], [9, 7], [7, 1], [5, 3], [6, 6]]) {
+    assert.equal(setIsWon(games, cfg), false, `${games.join(':')} não devia ser um set válido`);
+  }
+  for (const games of [[6, 0], [6, 4], [7, 5], [7, 6], [0, 6], [5, 7], [6, 7]]) {
+    assert.equal(setIsWon(games, cfg), true, `${games.join(':')} devia ser um set válido`);
+  }
+});
+
+test('o pro set usa a mesma regra deslocada para 8 jogos', () => {
+  const cfg = FORMATS.pro8;
+  assert.equal(setIsWon([8, 6], cfg), true);
+  assert.equal(setIsWon([9, 7], cfg), true);
+  assert.equal(setIsWon([9, 8], cfg), true);
+  assert.equal(setIsWon([8, 7], cfg), false);
+  assert.equal(setIsWon([6, 4], cfg), false, 'num pro set, 6:4 ainda não fecha');
+});
+
+test('a introdução manual recusa um set impossível', () => {
+  const match = newMatch();
+  const bad = addManualSet(match, 7, 0);
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /inválido/i);
+  assert.equal(derive(match).sets.length, 0, 'nada foi registado');
+  assert.equal(addManualSet(match, 7, 5).ok, true);
+});
+
+test('marcadores em curso continuam plausíveis', () => {
+  const cfg = FORMATS.bo3;
+  assert.equal(isPlausibleSetScore([5, 5], cfg), true);
+  assert.equal(isPlausibleSetScore([6, 6], cfg), true);
+  assert.equal(isPlausibleSetScore([7, 0], cfg), false);
+  assert.equal(isPlausibleSetScore([3, 2], cfg), true);
+});
+
+/* --- Coerencia entre marcador e resultado --------------------------------- */
+
+test('o resultado decorre do marcador quando o formato foi cumprido', () => {
+  const complete = { complete: true, winner: ME };
+  assert.equal(resultFor('normal', complete), 'V');
+  assert.equal(resultFor('retired-me', complete), 'V', 'o marcador manda sobre o motivo');
+  assert.equal(resultFor('normal', { complete: true, winner: OPP }), 'D');
+});
+
+test('um encontro interrompido sem desistência é inconclusivo', () => {
+  const partial = { complete: false, winner: null };
+  assert.equal(resultFor('normal', partial), 'I');
+  assert.equal(resultFor('interrupted', partial), 'I');
+  assert.equal(resultFor('retired-opponent', partial), 'V');
+  assert.equal(resultFor('retired-me', partial), 'D');
+  assert.equal(resultFor('walkover-opponent', partial), 'V');
+  assert.equal(resultFor('walkover-me', partial), 'D');
+});
+
+test('o motivo de fim é guardado e normalizado', () => {
+  const match = normalizeMatch({ ...context, ending: 'retired-opponent', result: 'V' });
+  assert.equal(match.ending, 'retired-opponent');
+  assert.equal(normalizeMatch({ ...context, ending: 'inventado' }).ending, 'normal');
+});
+
+/* --- Validacao da importacao JSON ----------------------------------------- */
+
+test('a importação recusa ficheiros corrompidos e explica porquê', () => {
+  assert.equal(validateBackup(null).ok, false);
+  assert.equal(validateBackup([]).ok, false);
+  assert.equal(validateBackup({}).ok, false);
+
+  const duplicated = validateBackup({
+    matches: [
+      { id: 'a', opponent: 'Rui', date: '2026-01-01' },
+      { id: 'a', opponent: 'Ana', date: '2026-01-02' },
+    ],
+  });
+  assert.equal(duplicated.ok, false);
+  assert.match(duplicated.errors.join(' '), /repetido/i);
+
+  const badDate = validateBackup({ matches: [{ opponent: 'Rui', date: '01/01/2026' }] });
+  assert.equal(badDate.ok, false);
+  assert.match(badDate.errors.join(' '), /data/i);
+
+  const noName = validateBackup({ matches: [{ date: '2026-01-01' }] });
+  assert.equal(noName.ok, false);
+
+  const badResult = validateBackup({ matches: [{ opponent: 'Rui', date: '2026-01-01', result: 'X' }] });
+  assert.equal(badResult.ok, false);
+});
+
+test('a importação aceita uma cópia válida e resume o que traz', () => {
+  const good = validateBackup({
+    schema: 2,
+    matches: [
+      { id: 'a', opponent: 'Rui', date: '2026-01-01', result: 'V' },
+      { id: 'b', opponent: 'Ana', date: '2026-01-02', result: 'D', demo: true },
+    ],
+    competitions: [{ name: 'Amigável', archived: false }],
+    exportedAt: '2026-01-03T10:00:00.000Z',
+  });
+  assert.equal(good.ok, true);
+  assert.equal(good.summary.matches, 2);
+  assert.equal(good.summary.demo, 1);
+  assert.match(good.warnings.join(' '), /demonstração/i);
+});
+
+/* --- Identificadores permanentes de adversario ---------------------------- */
+
+test('os adversários ganham um identificador permanente', () => {
+  const state = normalizeState({
+    matches: [
+      { id: 'a', opp: 'Rui Silva', date: '2026-01-02', result: 'V' },
+      { id: 'b', opp: 'rui   silva', date: '2026-01-01', result: 'D' },
+      { id: 'c', opp: 'Ana Dias', date: '2026-01-03', result: 'V' },
+    ],
+  });
+  assert.equal(state.opponents.length, 2, 'variações do mesmo nome são o mesmo adversário');
+  const rui = state.opponents.find((o) => nameKeyLike(o.name) === 'rui silva');
+  assert.ok(rui?.id);
+  assert.equal(state.matches.filter((m) => m.opponentId === rui.id).length, 2);
+});
+
+test('renomear o adversário não parte a memória', () => {
+  const state = normalizeState({
+    matches: [1, 2, 3].map((i) => ({
+      id: `h${i}`,
+      opp: 'Rui Silva',
+      date: `2026-0${i}-01`,
+      feedback: { 'press-bh': 'Eficaz' },
+      result: 'V',
+    })),
+  });
+  const id = state.opponents[0].id;
+  // O jogador corrige a grafia do nome; os encontros mantêm o identificador.
+  state.opponents[0].name = 'Rui Silva Jr.';
+  const memory = buildMemory(state.matches, { id, name: 'Rui Silva Jr.' });
+  assert.equal(memory.opponent['press-bh'].effective, 3);
+});
+
+test('ensureOpponent não cria duplicados', () => {
+  const state = normalizeState({});
+  const a = ensureOpponent(state, 'Pedro Martins');
+  const b = ensureOpponent(state, '  pedro   martins ');
+  assert.equal(a.id, b.id);
+  assert.equal(state.opponents.length, 1);
+});
+
+/* --- Mao dominante e eixos de mobilidade ---------------------------------- */
+
+test('a mobilidade antiga é migrada para os dois eixos', () => {
+  const match = normalizeMatch({ ...context, profile: { move: 'Limitada' } });
+  assert.equal(match.profile.moveLat, 'Limitada');
+  assert.equal(match.profile.moveFwd, 'Limitada');
+  assert.equal(match.profile.move, undefined);
+});
+
+test('os dois eixos de mobilidade acionam táticas diferentes', () => {
+  const lateral = baseState();
+  lateral.draftProfile.moveLat = 'Limitada';
+  const lateralRank = rank(buildContext(lateral, null));
+  assert.ok(lateralRank.find((t) => t.id === 'wide-angles').base > 0, 'lateral limitada abre ângulos');
+
+  const frontal = baseState();
+  frontal.draftProfile.moveFwd = 'Limitada';
+  const frontalRank = rank(buildContext(frontal, null));
+  assert.ok(frontalRank.find((t) => t.id === 'vary-depth').base > 0, 'entrada limitada pede variação de profundidade');
+  assert.equal(frontalRank.find((t) => t.id === 'wide-angles').base, 0, 'entrada limitada não justifica ângulos');
+});
+
+test('a mão dominante inverte a geometria do serviço', () => {
+  const destro = baseState();
+  Object.assign(destro.draftProfile, { bh: 'Fraca', hand: 'Destro' });
+  const canhoto = baseState();
+  Object.assign(canhoto.draftProfile, { bh: 'Fraca', hand: 'Canhoto' });
+
+  const a = serveCue(buildContext(destro, null));
+  const b = serveCue(buildContext(canhoto, null));
+  assert.match(a, /vantagem/);
+  assert.match(b, /igualdade/);
+  assert.notEqual(a, b);
+});
+
+test('um canhoto gera o aviso correspondente', () => {
+  const state = baseState();
+  state.draftProfile.hand = 'Canhoto';
+  const plan = buildPlan(buildContext(state, null), 3);
+  assert.ok(plan.cautions.some((c) => c.id === 'lefty'));
+});
+
+/* --- Contraindicacoes e evidencia ----------------------------------------- */
+
+test('todas as regras declaram contraindicações e execução', () => {
+  for (const tactic of TACTICS) {
+    assert.ok(Array.isArray(tactic.against) && tactic.against.length, `${tactic.id} sem contraindicações`);
+    assert.ok(tactic.cues.length >= 2, `${tactic.id} sem recomendações de execução suficientes`);
+    assert.ok(typeof tactic.test === 'string' && tactic.test.length > 10, `${tactic.id} sem teste de validação`);
+  }
+});
+
+test('as contraindicações chegam ao plano', () => {
+  const state = baseState();
+  state.draftProfile.bh = 'Fraca';
+  const plan = buildPlan(buildContext(state, null), 3);
+  assert.ok(plan.plan[0].against.length, 'a tática escolhida leva as suas contraindicações');
+});
+
+test('uma observação isolada não é apresentada como tendência', () => {
+  const isolated = evidenceLevel({ n: 1, balance: 1, confidence: 1 / 3 });
+  assert.equal(isolated.kind, 'isolated');
+  const trend = evidenceLevel({ n: 4, balance: 1, confidence: 1 });
+  assert.equal(trend.kind, 'trend');
+  const mixed = evidenceLevel({ n: 4, balance: 0, confidence: 1 });
+  assert.equal(mixed.kind, 'mixed');
+  assert.equal(evidenceLevel(null).kind, 'none');
+});
+
+/* --- Separacao de dados ficticios ----------------------------------------- */
+
+test('os encontros de demonstração ficam marcados e separáveis', () => {
+  const demo = demoMatches();
+  assert.ok(demo.length >= 20);
+  assert.ok(demo.every((m) => m.demo === true), 'todos marcados como demonstração');
+  assert.equal(normalizeMatch({ ...context }).demo, false, 'um encontro novo nunca nasce como demonstração');
+});
+
+/* --- Indicadores novos ---------------------------------------------------- */
+
+test('a média móvel reage à forma recente', () => {
+  const build = (results) =>
+    results.map((result, i) =>
+      normalizeMatch({
+        ...context,
+        id: `mm${i}`,
+        date: `2026-01-${String(results.length - i).padStart(2, '0')}`,
+        result,
+      }),
+    );
+  // Guardados do mais recente para o mais antigo: cinco derrotas depois de cinco vitórias.
+  const series = movingWinRate(build(['D', 'D', 'D', 'D', 'D', 'V', 'V', 'V', 'V', 'V']), 5);
+  assert.equal(series.at(-1).value, 0, 'a média móvel recente está a zero');
+  assert.equal(series[4].value, 100, 'o arranque esteve a cem');
+});
+
+test('recuperação e gestão de vantagem são medidas em separado', () => {
+  const after = (first, second, result, id) =>
+    normalizeMatch({
+      ...context,
+      id,
+      result,
+      score: { seed: [{ games: first }, { games: second }], log: [] },
+    });
+  const split = firstSetSplit([
+    after([3, 6], [6, 4], 'V', 'a'),
+    after([4, 6], [3, 6], 'D', 'b'),
+    after([6, 3], [6, 4], 'V', 'c'),
+    after([6, 3], [4, 6], 'D', 'd'),
+  ]);
+  assert.equal(split.afterLosing.decided, 2);
+  assert.equal(split.afterLosing.wins, 1);
+  assert.equal(split.afterWinning.decided, 2);
+  assert.equal(split.afterWinning.wins, 1);
 });
 
 /* --- Documentacao --------------------------------------------------------- */

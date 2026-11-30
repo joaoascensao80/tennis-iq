@@ -33,13 +33,23 @@ Oito características, avaliadas em escalas ordinais de três níveis. O índice
 | `bh` | Esquerda | Fraca · Média · Forte |
 | `serve` | Serviço | Fraco · Médio · Forte |
 | `ret` | Resposta | Fraca · Média · Forte |
-| `move` | Mobilidade | Limitada · Normal · Boa |
+| `moveLat` | Deslocação lateral | Limitada · Normal · Boa |
+| `moveFwd` | Entrada no campo | Limitada · Normal · Boa |
 | `net` | Rede | Pouca · Regular · Forte |
 | `cons` | Consistência | Baixa · Média · Alta |
 | `style` | Estilo | Defensivo · Equilibrado · Agressivo (não ordinal) |
 
-Mais um conjunto de seleção múltipla, `balls` — as bolas que o incomodam:
-**Alta, Baixa, Rápida, Lenta, Profunda, Curta, Com ângulo**.
+Mais dois campos não ordinais:
+
+- `hand` — **Destro** ou **Canhoto**. Não gera táticas por si, mas inverte a
+  geometria das que dependem de direção (ver 2.10).
+- `balls` — seleção múltipla das bolas que o incomodam: **Alta, Baixa,
+  Rápida, Lenta, Profunda, Curta, Com ângulo**.
+
+A mobilidade está separada em dois eixos porque são vulnerabilidades
+diferentes e pedem táticas diferentes: quem se desloca mal de lado sofre com
+ângulos; quem entra mal no campo sofre com variação de profundidade e com a
+bola curta. Juntá-las num único valor perdia essa distinção.
 
 Uma característica por avaliar é `''`. O motor nunca assume um valor: uma
 regra que depende de uma característica não avaliada simplesmente não é
@@ -80,6 +90,26 @@ conjuntos: **as deste adversário** e **as globais**.
 
 ## 2. Catálogo de regras
 
+### 2.0 Anatomia de uma regra
+
+Cada padrão tático declara sete coisas. O ficheiro `src/tactics/rules.js` é
+uma lista destes objetos e mais nada.
+
+| Campo | O que é | Onde aparece |
+| --- | --- | --- |
+| `id` | Identificador estável. Nunca muda, porque é a chave da memória de eficácia. | interno |
+| `summary` | Descrição: a intenção numa frase. | sob o título, no plano |
+| `base(c)` | Condições de aplicação, traduzidas em prioridade de 0 a 10. | tabelas de 2.1 a 2.9 |
+| `against` | Contraindicações: quando **não** usar, mesmo quando acionada. | «Quando não usar», no plano |
+| `requires(c)` | Requisitos técnicos próprios. Devolve `null` se exequível, ou a razão. | «Não aplicáveis agora» |
+| `test` | Teste de validação a fazer nos primeiros jogos. | lista «Testar nos primeiros 3 jogos» |
+| `cues` | Recomendações de execução. Podem depender do contexto (ver 2.10). | sob a descrição, no plano |
+
+As contraindicações são distintas dos avisos da secção 3: um aviso é uma
+restrição do encontro inteiro; uma contraindicação pertence a uma tática
+concreta e só faz sentido com ela. Exemplo, em `vary-depth`: *«Bola curta com
+o adversário dentro do campo é ponto perdido. Só depois de o empurrares.»*
+
 Vinte regras, agrupadas em nove famílias. A família serve dois propósitos:
 garantir diversidade no plano e definir incompatibilidades.
 
@@ -107,9 +137,9 @@ fechar ângulos pelo meio).
 | --- | --- | --- | --- |
 | `high-heavy` | Alto e profundo | bola Alta incomoda | 10 |
 | | | estilo Agressivo | 5 |
-| | | mobilidade Limitada | 4 |
+| | | entrada no campo Limitada | 4 |
 | `slice-low` | Slice baixo e profundo | bola Baixa incomoda | 10 |
-| | | esquerda Fraca **e** mobilidade Limitada | 6 |
+| | | esquerda Fraca **e** entrada no campo Limitada | 6 |
 
 Exequibilidade: `high-heavy` requer topspin ≥ Média; `slice-low` requer slice ≥ Média.
 Modificadores: `high-heavy` terra batida +2, rápido −1, relva −2, coberto −1;
@@ -122,7 +152,7 @@ Incompatibilidade parcial: `high-heavy` com `take-time`.
 | id | Título | Condições de aplicação | Base |
 | --- | --- | --- | --- |
 | `take-time` | Retirar tempo | bola Rápida incomoda | 9 |
-| | | mobilidade Limitada **e** consistência Alta | 6 |
+| | | deslocação lateral Limitada **e** consistência Alta | 6 |
 | `take-pace` | Retirar ritmo | bola Lenta incomoda | 9 |
 | | | estilo Agressivo **e** consistência Baixa | 7 |
 | `vary-rhythm` | Alternar ritmos | consistência Alta **e** estilo Defensivo | 7 |
@@ -140,11 +170,11 @@ Incompatibilidade parcial: `take-time` com `extend-rallies` e `high-heavy`;
 | id | Título | Condições de aplicação | Base |
 | --- | --- | --- | --- |
 | `cross-deep` | Construir na diagonal | sempre (padrão de base) | 4 |
-| `wide-angles` | Abrir ângulos | mobilidade Limitada | 9 |
+| `wide-angles` | Abrir ângulos | deslocação lateral Limitada | 9 |
 | | | bola Com ângulo incomoda | 8 |
-| `change-line` | Mudar paralelo na bola curta | mobilidade Limitada **e** há lado fraco | 7 |
+| `change-line` | Mudar paralelo na bola curta | deslocação lateral Limitada **e** há lado fraco | 7 |
 | | | há lado fraco | 5 |
-| `center-neutral` | Neutralizar pelo centro | estilo Agressivo **e** mobilidade Boa | 7 |
+| `center-neutral` | Neutralizar pelo centro | estilo Agressivo **e** deslocação lateral Boa | 7 |
 | | | estilo Agressivo | 6 |
 | | | rede Forte | 5 |
 
@@ -164,7 +194,7 @@ mesmo sem nenhuma avaliação feita.
 | | | estilo Agressivo | 6 |
 | | | resposta Forte | 5 |
 | `vary-depth` | Variar profundidade | bola Curta incomoda | 9 |
-| | | mobilidade Limitada | 6 |
+| | | entrada no campo Limitada | 7 |
 | | | estilo Defensivo **e** consistência Alta | 6 |
 
 Exequibilidade: `vary-depth` requer amortie **ou** slice ≥ Média.
@@ -177,9 +207,9 @@ combináveis numa sequência deliberada, por isso não é absoluta).
 | id | Título | Condições de aplicação | Base |
 | --- | --- | --- | --- |
 | `draw-to-net` | Atraí-lo à rede | rede Pouca | 9 |
-| | | rede Regular **e** mobilidade Limitada | 6 |
+| | | rede Regular **e** entrada no campo Limitada | 6 |
 | `come-to-net` | Subir atrás de bola profunda | pior dos dois lados dele é Fraco | 8 |
-| | | mobilidade Limitada | 6 |
+| | | deslocação lateral Limitada | 6 |
 
 Exequibilidade: `draw-to-net` requer slice ≥ Média; `come-to-net` requer vólei ≥ Média.
 Modificadores: `draw-to-net` terra batida +1; `come-to-net` relva +2, rápido +1,
@@ -224,6 +254,26 @@ Modificadores: `serve-plus-one` rápido +1, relva +1.
 Exequibilidade: `attack-second` requer resposta própria ≥ Média.
 Modificadores: `return-deep-center` rápido +1, relva +1.
 
+### 2.10 Geometria e mão dominante
+
+A mão dominante não aciona nem exclui táticas: altera a **execução** das que
+dependem de direção. Em português de ténis, «direita» e «esquerda» designam o
+golpe, não o lado do campo, pelo que as características do adversário são
+independentes da mão. O que muda é onde cada golpe fica no court.
+
+| Lado fraco | Adversário destro | Adversário canhoto |
+| --- | --- | --- |
+| Esquerda | Serviço aberto no lado da **vantagem**; ao corpo na igualdade | Serviço aberto no lado da **igualdade**; ao corpo na vantagem |
+| Direita | Serviço aberto no lado da **igualdade** | Serviço aberto no lado da **vantagem** |
+
+O mesmo se aplica à diagonal de trabalho: contra um destro, a esquerda dele
+cruza com a direita do jogador; contra um canhoto, cruza com a esquerda.
+
+As recomendações afetadas são `serve-weak-wing` (a primeira indicação de
+execução é gerada em função da mão) e `change-line` (a justificação nomeia a
+diagonal correta). Além disso, o aviso `lefty` lembra que a geometria inteira
+se inverte e pede confirmação nos primeiros jogos.
+
 ---
 
 ## 3. Avisos
@@ -237,7 +287,8 @@ São restrições que acompanham o plano, apresentadas no cartão **A evitar**.
 | `no-auto-bh` | esquerda Forte | Não insistir automaticamente na esquerda. |
 | `net-strong` | rede Forte | Bola curta previsível convida-o à rede; preparar passing baixo ou lob. |
 | `serve-strong` | serviço Forte | Aceitar trocas longas nos jogos de serviço dele. |
-| `retriever` | mobilidade Boa **e** consistência Alta | Winners forçados são a forma mais rápida de perder. |
+| `retriever` | deslocação lateral Boa **e** consistência Alta | Winners forçados são a forma mais rápida de perder. |
+| `lefty` | adversário Canhoto | A geometria do serviço e da troca inverte-se; confirmar nos primeiros jogos. |
 | `own-stamina` | resistência própria Baixa **e** consistência dele Alta | Procurar decidir em 4 a 8 bolas. |
 | `own-cons` | consistência própria Baixa | A margem sobre a rede é a melhor tática isolada. |
 
@@ -293,6 +344,19 @@ Três consequências desenhadas de propósito:
 A memória global (todos os adversários) entra com 40% do peso. Serve para
 captar tendências do próprio jogador — «o slice baixo raramente me resulta» —
 sem sobrepor-se ao que se sabe deste adversário em concreto.
+
+**Observação isolada ou tendência?** O ajuste numérico já pondera a confiança,
+mas isso não chega: apresentar «1 eficaz» e «6 eficaz» com o mesmo aspeto faz
+o jogador tratá-los como equivalentes. Por isso cada tática do plano exibe
+também o nível de evidência, calculado em `evidenceLevel()`:
+
+| Avaliações (n) | Concordância | Rótulo |
+| --- | --- | --- |
+| 0 | — | Sem histórico |
+| 1 – 2 | qualquer | **Observação isolada (n)** |
+| ≥ 3 | \|saldo\| < 0,34 | **Resultados mistos (n)** |
+| ≥ 3 | saldo ≥ 0,34 | **Tendência favorável (n)** |
+| ≥ 3 | saldo ≤ −0,34 | **Tendência desfavorável (n)** |
 
 ### 4.3 Modificador de estado
 
@@ -426,10 +490,12 @@ de base. Isto é dito ao utilizador em vez de escondido.
 ## 8. Como alterar o motor
 
 **Acrescentar uma tática**: acrescentar um objeto a `TACTICS` em
-`src/tactics/rules.js`, com `id` estável, `family`, `base`, `why`, `requires`,
-`cues` e `test`. Declarar `hard` em ambos os lados do par. Acrescentar a linha à
-tabela da secção 2 deste documento — `tools/check.mjs` verifica que todas as
-regras estão documentadas aqui.
+`src/tactics/rules.js` com os sete campos da secção 2.0, mais `family`, `why`
+e, se for caso disso, `surface`, `venue`, `hard` e `soft`. Declarar `hard` em
+ambos os lados do par. Acrescentar a linha à tabela da secção 2 deste
+documento. `tools/check.mjs` verifica que todas as regras têm contraindicações,
+teste e pelo menos duas indicações de execução, que as incompatibilidades
+absolutas são simétricas e que tudo está documentado aqui.
 
 **Afinar prioridades**: alterar `WEIGHTS` em `src/tactics/engine.js` e atualizar
 a secção 4. Correr `npm run check`.
@@ -447,6 +513,9 @@ que permite discutir as regras sem ler código.
   longo do tempo, por adversário.
 - A memória cruza tática e adversário, mas não tática e piso. Com volume
   suficiente de encontros seria uma extensão natural.
+- A mão dominante altera a geometria das recomendações, mas o motor não modela
+  o efeito do canhoto na rotação da bola (o slice e o kick saem para o lado
+  contrário), que é a segunda diferença prática.
 - O motor não modela o marcador como fator tático além das situações de pressão
   listadas: não distingue, por exemplo, 0-40 de 40-0 num jogo de serviço.
 - Não há modelo de fadiga real, apenas a contagem de jogos.

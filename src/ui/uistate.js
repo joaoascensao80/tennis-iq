@@ -13,8 +13,11 @@ export const ui = {
   historyFilter: 'all',
   historyQuery: '',
   historyCompetition: '',
-  /** Desempenho: competição selecionada ('' = todas) */
+  /** Desempenho: filtros globais */
   dashboardCompetition: '',
+  dashboardSurface: '',
+  dashboardPeriod: 'all',
+  includeDemo: true,
   /** Histórico: encontro aberto em detalhe */
   openMatchId: null,
   /** Histórico: encontro em edição */

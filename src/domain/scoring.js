@@ -44,16 +44,41 @@ function newSet() {
   return { games: [0, 0], tiebreak: null, closed: false, winner: null };
 }
 
-function setIsWon(games, cfg) {
+/**
+ * Um set esta terminado e o resultado e possivel?
+ *
+ * A verificacao e estrita, e nao apenas "seis jogos com dois de diferenca".
+ * Com `gamesPerSet` = 6, os unicos resultados possiveis sao 6:0 a 6:4, 7:5 e
+ * 7:6. Resultados como 7:0, 8:3 ou 6:5 sao impossiveis num set de ténis e
+ * passam a ser recusados — era este o erro apontado na auditoria, visivel na
+ * introducao manual de sets e na edicao de encontros.
+ *
+ * Em pro set de 8 jogos a regra e a mesma deslocada: 8:0 a 8:6, 9:7 e 9:8.
+ */
+export function setIsWon(games, cfg) {
   const [a, b] = games;
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) return false;
+  if (cfg.finalSet === 'none') return false;
+
   const target = cfg.gamesPerSet;
-  const max = Math.max(a, b);
-  const diff = Math.abs(a - b);
-  if (max >= target && diff >= 2) return true;
-  // 7-6 (ou 9-8 em pro set) resolve-se por tie-break
-  if (a === target + 1 && b === target) return true;
-  if (b === target + 1 && a === target) return true;
+  const [high, low] = a > b ? [a, b] : [b, a];
+
+  // 6:0 a 6:4 (dois ou mais jogos de diferenca, sem chegar ao tie-break)
+  if (high === target && low <= target - 2) return true;
+  // 7:5
+  if (high === target + 1 && low === target - 1) return true;
+  // 7:6, decidido no tie-break
+  if (high === target + 1 && low === target) return true;
   return false;
+}
+
+/** O marcador de um set e um estado possivel, terminado ou ainda em curso? */
+export function isPlausibleSetScore(games, cfg) {
+  const [a, b] = games;
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) return false;
+  if (setIsWon(games, cfg)) return true;
+  // Set por terminar: nenhum dos jogadores passou do limiar do tie-break.
+  return Math.max(a, b) <= cfg.tiebreakAt;
 }
 
 function tiebreakTargetFor(setIndex, cfg) {

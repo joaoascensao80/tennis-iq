@@ -5,28 +5,15 @@
  * E a vista de entrada da aplicacao, porque e a que se usa no aquecimento.
  */
 
-import { html, raw, esc } from '../../core/dom.js';
+import { html, raw, esc, formatDate } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
-import {
-  OPPONENT_TRAITS,
-  UNCOMFORTABLE_BALLS,
-  DIFFICULTY_CAUSES,
-  EFFICACY,
-} from '../../domain/model.js';
-import { derive, scoreline } from '../../domain/scoring.js';
-import { buildContext, buildPlan, liveReading, decideRevision, efficacySignal } from '../../tactics/engine.js';
+import { OPPONENT_TRAITS, UNCOMFORTABLE_BALLS, HANDS } from '../../domain/model.js';
+import { scoreline } from '../../domain/scoring.js';
+import { buildContext, buildPlan } from '../../tactics/engine.js';
 import { GROUND_RULES } from '../../tactics/rules.js';
 import { ui, setUi } from '../uistate.js';
-import {
-  card,
-  ratingRow,
-  chipGroup,
-  planCard,
-  advice,
-  checkItem,
-  empty,
-  field,
-} from '../components.js';
+import { reviewCard, reviewActions } from './review.js';
+import { card, ratingRow, chipGroup, planCard, advice, checkItem, field } from '../components.js';
 
 /** Perfil ativo: o do encontro em curso, ou o rascunho de avaliacao avulsa. */
 function activeProfile(state) {
@@ -64,6 +51,29 @@ function opponentStrip(state) {
   `;
 }
 
+/**
+ * Banner de confirmação quando o perfil veio de um encontro anterior.
+ * A auditoria pede que as avaliações sejam guardadas e depois confirmadas ou
+ * atualizadas em campo, em vez de serem assumidas como válidas.
+ */
+function inheritedBanner(state) {
+  const profile = activeProfile(state);
+  if (!state.active || !profile.inheritedFrom || profile.confirmedAt) return '';
+  return html`
+    <div class="card" style="border-left:4px solid var(--clay-500)">
+      <p class="small" style="margin-bottom:var(--space-3)">
+        Este perfil foi carregado do encontro de <b>${formatDate(profile.inheritedFrom)}</b>.
+        Confirma-o no aquecimento ou corrige o que estiver diferente.
+      </p>
+      <div class="row">
+        <button class="btn btn--sm grow" data-action="tactics:confirmProfile">
+          ${raw(icon('check'))} Confirmar avaliação
+        </button>
+      </div>
+    </div>
+  `;
+}
+
 function assessmentCard(state) {
   const profile = activeProfile(state);
   const rows = OPPONENT_TRAITS.map((trait) =>
@@ -80,8 +90,18 @@ function assessmentCard(state) {
   return card({
     title: 'Avaliar adversário',
     iconName: 'target',
-    hint: 'toca para alternar',
+    hint: profile.confirmedAt ? 'confirmado' : 'toca para alternar',
     body: html`
+      ${raw(
+        ratingRow({
+          label: 'Mão dominante',
+          iconName: 'racket',
+          name: 'hand',
+          action: 'tactics:rate',
+          options: HANDS,
+          value: profile.hand || '',
+        }),
+      )}
       ${raw(rows)}
       <div class="field" style="margin-top:var(--space-4)">
         <span class="field__label">Bolas que o incomodam</span>
@@ -132,87 +152,6 @@ function testsCard(state, plan) {
           control: `<textarea data-input="tactics:observed" placeholder="Ex.: ganha pontos com a direita cruzada; falha bolas altas na esquerda.">${esc(profile.observed || '')}</textarea>`,
         }),
       )}
-    `,
-  });
-}
-
-function reviewCard(state, plan) {
-  const match = state.active;
-  if (!match) {
-    return card({
-      title: 'Revisão durante o encontro',
-      iconName: 'refresh',
-      body: empty('Cria um encontro para validar hipóteses e registar decisões em campo.', 'clipboard'),
-    });
-  }
-
-  const ctx = buildContext(state, match);
-  const notes = liveReading(ctx);
-  const last = match.revisions.at(-1);
-
-  const hypotheses = plan.plan
-    .map((tactic) => {
-      const current = match.feedback[tactic.id]?.value || '';
-      const signal = efficacySignal(match, tactic.id);
-      return html`
-        <div class="field">
-          <span class="field__label">${tactic.title}</span>
-          <select data-action="tactics:feedback" data-id="${tactic.id}">
-            <option value="">Por testar</option>
-            ${raw(
-              EFFICACY.map((value) => `<option value="${esc(value)}" ${value === current ? 'selected' : ''}>${esc(value)}</option>`).join(''),
-            )}
-          </select>
-          ${signal
-            ? raw(
-                `<span class="field__hint">Desde que foi adotada: ${signal.won}–${signal.lost} em jogos. ` +
-                  `Sinal automático: ${esc(signal.suggestion.toLowerCase())}.</span>`,
-              )
-            : ''}
-        </div>
-      `;
-    })
-    .join('');
-
-  return card({
-    title: 'Revisão durante o encontro',
-    iconName: 'refresh',
-    body: html`
-      <p class="small muted">${scoreline(match)} · ${match.competition || 'Sem competição'}</p>
-      ${raw(notes.map((note) => advice(note.text, note.tone === 'warn' ? 'warn' : '')).join(''))}
-      <h3 style="margin-top:var(--space-4)">Validar hipóteses</h3>
-      ${raw(hypotheses)}
-      <form data-action="tactics:revise" class="stack-sm" style="margin-top:var(--space-4)">
-        <div class="field">
-          <label class="field__label" for="eff">O plano está a funcionar?</label>
-          <select id="eff" name="efficacy">
-            <option>Sim</option>
-            <option>Parcialmente</option>
-            <option>Não</option>
-          </select>
-        </div>
-        <div class="field">
-          <label class="field__label" for="cause">Principal dificuldade</label>
-          <select id="cause" name="cause">
-            ${raw(DIFFICULTY_CAUSES.map((value) => `<option>${esc(value)}</option>`).join(''))}
-          </select>
-        </div>
-        <button class="btn btn--block" type="submit">${raw(icon('check'))} Registar decisão</button>
-      </form>
-      ${last
-        ? raw(
-            `<div class="advice" style="margin-top:var(--space-3)"><b>${esc(last.decision)}</b> · ${esc(last.score)}<br>${esc(last.detail)}</div>`,
-          )
-        : ''}
-      ${match.revisions.length > 1
-        ? raw(
-            `<details><summary>Histórico de decisões (${match.revisions.length})</summary>` +
-              match.revisions
-                .map((r) => `<p class="small">${esc(r.score)} · <b>${esc(r.decision)}</b> — ${esc(r.cause)}</p>`)
-                .join('') +
-              '</details>',
-          )
-        : ''}
     `,
   });
 }
@@ -279,6 +218,7 @@ export default {
 
     return html`
       ${raw(opponentStrip(state))}
+      ${raw(inheritedBanner(state))}
       ${raw(assessmentCard(state))}
       ${raw(planCard(plan.plan))}
       ${plan.cautions.length
@@ -298,7 +238,7 @@ export default {
         }),
       )}
       ${raw(testsCard(state, plan))}
-      ${raw(reviewCard(state, plan))}
+      ${raw(reviewCard(state))}
       ${raw(reasoningCard(plan, ui.showExcluded))}
       ${raw(
         card({
@@ -318,6 +258,7 @@ export default {
   },
 
   actions: {
+    ...reviewActions,
     'tactics:rate': (el, event, api) => {
       const { field: key, value } = el.dataset;
       api.update((state) => {
@@ -365,45 +306,16 @@ export default {
       });
     },
 
-    'tactics:feedback': (el, event, api) => {
-      const { id } = el.dataset;
-      const value = el.value;
-      api.update((state) => {
-        if (!state.active) return;
-        if (!value) delete state.active.feedback[id];
-        else {
-          const played = derive(state.active).history.length;
-          state.active.feedback[id] = { value, atGame: state.active.feedback[id]?.atGame ?? played };
-        }
-      });
-    },
-
-    'tactics:revise': (form, event, api) => {
-      const data = new FormData(form);
-      const state = api.state;
-      if (!state.active) return;
-      const ctx = buildContext(state, state.active);
-      const { plan } = buildPlan(ctx, 3);
-      const outcome = decideRevision(
-        { cause: data.get('cause'), efficacy: data.get('efficacy') },
-        plan,
-      );
-      api.update((draft) => {
-        draft.active.revisions.push({
-          at: new Date().toISOString(),
-          score: scoreline(draft.active),
-          cause: data.get('cause'),
-          efficacy: data.get('efficacy'),
-          decision: outcome.decision,
-          detail: outcome.detail,
-        });
-      });
-      api.toast(`Decisão registada: ${outcome.decision.toLowerCase()}`);
-    },
-
     'tactics:toggleExcluded': (el, event, api) => {
       setUi({ showExcluded: !ui.showExcluded });
       api.render();
+    },
+
+    'tactics:confirmProfile': (el, event, api) => {
+      api.update((draft) => {
+        if (draft.active) draft.active.profile.confirmedAt = new Date().toISOString();
+      });
+      api.toast('Avaliação confirmada.');
     },
 
     'tactics:toMatch': (el, event, api) => api.go('match'),

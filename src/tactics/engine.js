@@ -15,7 +15,7 @@
  * A documentacao completa das regras esta em TACTICAL_ENGINE.md.
  */
 
-import { TACTICS, CAUTIONS, TACTIC_BY_ID } from './rules.js';
+import { TACTICS, CAUTIONS, TACTIC_BY_ID, cuesFor } from './rules.js';
 import { CORE_TRAITS, nameKey } from '../domain/model.js';
 import { derive, momentum, pressure, ME } from '../domain/scoring.js';
 
@@ -70,12 +70,16 @@ export function buildContext(state, match, overrides = {}) {
     venue: overrides.venue || match?.venue || 'Outdoor',
     format: match?.format || 'bo3',
     opponentName: match?.opponent || overrides.opponentName || '',
+    opponentId: match?.opponentId || overrides.opponentId || '',
     playerName: state.settings?.playerName || 'Tu',
     feedback: match?.feedback || {},
     live,
     momentum: live ? momentum(live, 3) : '',
     pressure: live ? pressure(live, state.settings?.playerName || 'Tu', match?.opponent || 'Adversário') : [],
-    memory: buildMemory(state.matches, match?.opponent || overrides.opponentName || ''),
+    memory: buildMemory(state.matches, {
+      id: match?.opponentId || overrides.opponentId || '',
+      name: match?.opponent || overrides.opponentName || '',
+    }),
   };
 }
 
@@ -86,8 +90,12 @@ export function buildContext(state, match, overrides = {}) {
  * anteriores, ponderadas por recencia. Devolve dois conjuntos: o especifico
  * deste adversario e o global.
  */
-export function buildMemory(matches = [], opponentName = '') {
-  const key = nameKey(opponentName);
+export function buildMemory(matches = [], opponent = '') {
+  // Aceita o identificador permanente, o nome, ou ambos. O identificador tem
+  // precedencia: renomear um adversario nao parte a memoria.
+  const ref = typeof opponent === 'string' ? { id: '', name: opponent } : opponent || {};
+  const key = nameKey(ref.name || '');
+  const sameOpponent = (m) => (ref.id && m.opponentId ? m.opponentId === ref.id : key && nameKey(m.opponent) === key);
   const sorted = [...matches].sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
 
   const collect = (subset) => {
@@ -112,7 +120,7 @@ export function buildMemory(matches = [], opponentName = '') {
   };
 
   return {
-    opponent: collect(key ? sorted.filter((m) => nameKey(m.opponent) === key) : []),
+    opponent: collect(ref.id || key ? sorted.filter(sameOpponent) : []),
     global: collect(sorted),
   };
 }
@@ -139,6 +147,29 @@ export function completeness(ctx) {
 
 function feedbackValue(entry) {
   return typeof entry === 'string' ? entry : entry?.value || '';
+}
+
+/**
+ * Distingue uma observacao isolada de uma tendencia recorrente.
+ *
+ * Com uma ou duas avaliacoes ha indicio, nao padrao: a aplicacao di-lo em vez
+ * de apresentar as duas situacoes com o mesmo peso visual. A partir de tres
+ * avaliacoes concordantes, a memoria pesa a 100% e fala-se em tendencia.
+ */
+export function evidenceLevel(bucket) {
+  if (!bucket || !bucket.n) return { kind: 'none', label: 'Sem histórico', n: 0 };
+  const agreement = Math.abs(bucket.balance);
+  if (bucket.n < WEIGHTS.confidenceAt) {
+    return { kind: 'isolated', label: `Observação isolada (${bucket.n})`, n: bucket.n };
+  }
+  if (agreement < 0.34) {
+    return { kind: 'mixed', label: `Resultados mistos (${bucket.n})`, n: bucket.n };
+  }
+  return {
+    kind: 'trend',
+    label: `${bucket.balance > 0 ? 'Tendência favorável' : 'Tendência desfavorável'} (${bucket.n})`,
+    n: bucket.n,
+  };
 }
 
 function memoryBonus(bucket, share = 1) {
@@ -216,6 +247,8 @@ export function rank(ctx) {
 
     return {
       ...tactic,
+      cues: cuesFor(tactic, ctx),
+      evidence: evidenceLevel(oppMemory),
       base,
       surfaceMod,
       venueMod,

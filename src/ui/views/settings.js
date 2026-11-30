@@ -9,13 +9,13 @@
 
 import { html, raw, esc, confirmDialog } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
-import { OWN_SKILLS, OWN_SCALE } from '../../domain/model.js';
+import { OWN_SKILLS, OWN_SCALE, ensureOpponent } from '../../domain/model.js';
 import { demoMatches, demoOwnProfile } from '../../domain/demo.js';
 import { isOnlineMode, syncStatus, logout, hasSession } from '../../core/sync.js';
 import { card, ratingRow, field, select, advice } from '../components.js';
 import { competitionList, openCompetitionDialog, openRenameDialog, toggleCompetition } from './competitions.js';
 
-const APP_VERSION = '2.0.0';
+const APP_VERSION = '2.1.0';
 
 function ownProfileCard(state) {
   return card({
@@ -145,6 +145,7 @@ export default {
   },
 
   render(state) {
+    const demoCount = state.matches.filter((m) => m.demo).length;
     return html`
       ${raw(
         card({
@@ -167,13 +168,26 @@ export default {
           iconName: 'flask',
           body: html`
             <p class="small muted">
-              Carrega uma temporada fictícia com 24 encontros e seis adversários para experimentar os painéis e o
-              motor tático. Substitui os dados atuais, por isso exporta uma cópia antes se já tiveres registos reais.
+              Uma temporada fictícia com 24 encontros e seis adversários, para experimentar os painéis e o motor
+              tático. Os encontros de demonstração ficam marcados como tal em toda a aplicação e podem ser removidos
+              sozinhos, sem tocar nos reais.
             </p>
+            ${demoCount
+              ? raw(
+                  `<p class="pill pill--warn" style="margin-bottom:var(--space-3)">${demoCount} encontro(s) de demonstração no histórico</p>`,
+                )
+              : ''}
             <div class="row" style="margin-top:var(--space-3)">
               <button class="btn btn--ghost grow" data-action="settings:demo">${raw(icon('flask'))} Carregar demonstração</button>
-              <button class="btn btn--danger grow" data-action="settings:clear">${raw(icon('trash'))} Começar do zero</button>
+              ${demoCount
+                ? raw(
+                    `<button class="btn btn--danger grow" data-action="settings:removeDemo">${icon('trash')} Remover só a demonstração</button>`,
+                  )
+                : ''}
             </div>
+            <button class="btn btn--danger btn--block" style="margin-top:var(--space-2)" data-action="settings:clear">
+              ${raw(icon('trash'))} Apagar todos os encontros
+            </button>
           `,
         }),
       )}
@@ -222,23 +236,43 @@ export default {
       document.documentElement.dataset.theme = el.value;
     },
     'settings:demo': async (el, event, api) => {
+      const real = api.state.matches.filter((m) => !m.demo).length;
       const ok = await confirmDialog(
-        'Substituir os dados atuais pela temporada de demonstração (24 encontros)?',
-        { confirmLabel: 'Carregar', danger: true },
+        real
+          ? `Acrescentar 24 encontros de demonstração? Os teus ${real} encontros reais ficam intactos e os fictícios ficam marcados.`
+          : 'Carregar a temporada de demonstração (24 encontros fictícios)?',
+        { confirmLabel: 'Carregar' },
       );
       if (!ok) return;
       api.update((draft) => {
-        draft.matches = demoMatches();
-        draft.active = null;
-        draft.own = demoOwnProfile();
-        draft.draftProfile = { balls: [], notes: '', observed: '' };
+        // Os dados reais nunca sao tocados: so se substituem os ficticios.
+        draft.matches = [...draft.matches.filter((m) => !m.demo), ...demoMatches()].sort((a, b) =>
+          `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`),
+        );
+        for (const match of draft.matches) {
+          const opponent = ensureOpponent(draft, match.opponent);
+          if (opponent) match.opponentId = opponent.id;
+        }
+        if (!Object.values(draft.own).some(Boolean)) draft.own = demoOwnProfile();
       });
       api.toast('Temporada de demonstração carregada.');
       api.go('dashboard');
     },
+    'settings:removeDemo': async (el, event, api) => {
+      const count = api.state.matches.filter((m) => m.demo).length;
+      const ok = await confirmDialog(`Remover os ${count} encontros de demonstração? Os reais ficam intactos.`, {
+        confirmLabel: 'Remover',
+        danger: true,
+      });
+      if (!ok) return;
+      api.update((draft) => {
+        draft.matches = draft.matches.filter((m) => !m.demo);
+      });
+      api.toast('Dados de demonstração removidos.');
+    },
     'settings:clear': async (el, event, api) => {
       const ok = await confirmDialog(
-        'Eliminar todos os encontros e começar um histórico vazio? A ação não pode ser anulada.',
+        'Eliminar todos os encontros, reais e fictícios, e começar um histórico vazio? A ação não pode ser anulada.',
         { confirmLabel: 'Eliminar tudo', danger: true },
       );
       if (!ok) return;

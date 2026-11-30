@@ -122,20 +122,67 @@ export function winRateSeries(matches) {
   });
 }
 
+/**
+ * Média móvel da taxa de vitória.
+ *
+ * A série acumulada achata-se com o tempo e esconde a forma recente; a média
+ * móvel mostra o estado atual. Devolve as duas, para o gráfico poder
+ * sobrepô-las.
+ */
+export function movingWinRate(matches, window = 5) {
+  const chronological = [...matches]
+    .filter((m) => m.result === RESULTS.WIN || m.result === RESULTS.LOSS)
+    .reverse();
+
+  return chronological.map((match, index) => {
+    const from = Math.max(0, index - window + 1);
+    const slice = chronological.slice(from, index + 1);
+    const wins = slice.filter((m) => m.result === RESULTS.WIN).length;
+    return { index, value: Math.round((wins / slice.length) * 100), size: slice.length, match };
+  });
+}
+
+/**
+ * Recuperação de desvantagens e gestão de vantagens.
+ *
+ * Separa os encontros pelo que aconteceu no primeiro set e mede o que o
+ * jogador fez a seguir — a diferença entre as duas taxas é mais informativa
+ * do que qualquer das duas isoladamente.
+ */
+export function firstSetSplit(matches) {
+  const afterLosing = [];
+  const afterWinning = [];
+
+  for (const match of matches) {
+    if (match.result !== RESULTS.WIN && match.result !== RESULTS.LOSS) continue;
+    const state = derive(match);
+    if (state.sets.length < 2) continue;
+    (state.sets[0].winner === ME ? afterWinning : afterLosing).push(match);
+  }
+
+  return {
+    afterLosing: { ...record(afterLosing), matches: afterLosing },
+    afterWinning: { ...record(afterWinning), matches: afterWinning },
+  };
+}
+
 /** Lista de adversarios com o respetivo confronto direto e perfil mais recente. */
 export function opponents(matches) {
   const map = new Map();
   for (const match of matches) {
-    const key = nameKey(match.opponent);
+    // O identificador permanente tem precedência: renomear um adversário não
+    // parte o historico em dois.
+    const key = match.opponentId || nameKey(match.opponent);
     if (!key) continue;
-    if (!map.has(key)) map.set(key, { name: match.opponent, matches: [] });
+    if (!map.has(key)) map.set(key, { id: match.opponentId || '', name: match.opponent, matches: [] });
     map.get(key).matches.push(match);
   }
   return [...map.values()]
     .map((entry) => {
       const sorted = [...entry.matches].sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
       return {
-        name: entry.name,
+        id: entry.id,
+        name: sorted[0]?.opponent || entry.name,
         key: nameKey(entry.name),
         matches: sorted,
         last: sorted[0],

@@ -14,8 +14,10 @@ import {
   FORMATS,
   DEFAULT_FORMAT,
   POINT_TAGS,
-  RESULTS,
+  ENDINGS,
   createMatch,
+  ensureOpponent,
+  resultFor,
   nameKey,
 } from '../../domain/model.js';
 import {
@@ -26,13 +28,14 @@ import {
   addGame,
   addManualSet,
   undo,
+  scoreline,
   ME,
   OPP,
 } from '../../domain/scoring.js';
-import { buildContext, buildPlan } from '../../tactics/engine.js';
 import { card, field, select, empty } from '../components.js';
 import { ui, setUi } from '../uistate.js';
 import { openCompetitionDialog, competitionOptions } from './competitions.js';
+import { reviewCard, currentStrategyCard, reviewActions } from './review.js';
 
 /* --- Novo encontro -------------------------------------------------------- */
 
@@ -177,6 +180,12 @@ function gameBox(state, live) {
         <span class="me">${label.me}</span><span class="sep">–</span><span>${label.opp}</span>
       </div>
       <div class="gamebox__state">${moments.map((m) => m.text).join(' · ') || label.note}</div>
+      ${live.complete
+        ? ''
+        : raw(
+            `<div class="gamebox__serve">${icon('ball')} Serve a seguir: ` +
+              `<b>${esc(live.server === 0 ? state.settings.playerName || 'Tu' : match.opponent)}</b></div>`,
+          )}
     </div>
   `;
 }
@@ -195,20 +204,6 @@ function timeline(live) {
     })
     .join('');
   return html`<ul class="timeline">${raw(items)}</ul>`;
-}
-
-function reminders(state) {
-  const ctx = buildContext(state, state.active);
-  const { plan } = buildPlan(ctx, 3);
-  if (!plan.length) return empty('Avalia o adversário na vista Tática.', 'target');
-  return html`
-    <ul style="padding-left:1.1rem;margin:0">
-      ${raw(plan.map((t) => `<li style="margin-bottom:var(--space-2)"><b>${esc(t.title)}</b><br><span class="small muted">${esc(t.summary)}</span></li>`).join(''))}
-    </ul>
-    <button type="button" class="btn btn--ghost btn--sm btn--block" style="margin-top:var(--space-3)" data-action="match:toTactics">
-      Abrir plano completo
-    </button>
-  `;
 }
 
 function liveMatch(state) {
@@ -254,8 +249,10 @@ function liveMatch(state) {
 
     <div class="grid grid-pair" style="margin-top:var(--space-4)">
       ${raw(card({ title: 'Evolução do marcador', iconName: 'trend', body: timeline(live) }))}
-      ${raw(card({ title: 'Lembretes táticos', iconName: 'target', body: reminders(state) }))}
+      ${raw(currentStrategyCard(state))}
     </div>
+
+    ${raw(reviewCard(state, { compact: true }))}
 
     ${raw(
       card({
@@ -282,28 +279,60 @@ function liveMatch(state) {
 
 /* --- Dialogos ------------------------------------------------------------- */
 
-function promptResult() {
+/**
+ * Pergunta como terminou o encontro.
+ *
+ * O resultado nao e escolhido diretamente: decorre do marcador e do motivo,
+ * para que nunca haja um encontro marcado como vitoria sem que o marcador ou
+ * uma desistencia o justifiquem.
+ */
+function promptEnding(live) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
+    const options = ENDINGS.map(
+      (ending) => `<option value="${esc(ending.key)}">${esc(ending.label)}</option>`,
+    ).join('');
+
     dialog.innerHTML = html`
-      <div class="dialog__head"><h2>Resultado final</h2></div>
-      <div class="dialog__body">
-        <p class="small muted">O encontro não chegou ao fim do formato escolhido. Como queres registá-lo?</p>
-      </div>
-      <div class="dialog__foot">
-        <button class="btn" value="V">Vitória</button>
-        <button class="btn btn--clay" value="D">Derrota</button>
-        <button class="btn btn--ghost" value="I">Inconclusivo</button>
-      </div>
+      <form method="dialog">
+        <div class="dialog__head"><h2>Terminar encontro</h2></div>
+        <div class="dialog__body">
+          <p class="small muted">
+            O marcador registado é <b>${scoreline({ score: live.score, format: live.formatId })}</b> e não cumpre o
+            formato escolhido. Indica como terminou: o resultado é determinado a partir daí.
+          </p>
+          <div class="field">
+            <span class="field__label">Como terminou</span>
+            <select id="end-reason">${raw(options)}</select>
+          </div>
+          <p class="field__hint" id="end-outcome"></p>
+        </div>
+        <div class="dialog__foot">
+          <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
+          <button class="btn" value="ok">Guardar encontro</button>
+        </div>
+      </form>
     `;
-    dialog.addEventListener('click', (event) => {
-      const btn = event.target.closest('button');
-      if (btn) dialog.close(btn.value);
-    });
+
+    const select = dialog.querySelector('#end-reason');
+    const outcome = dialog.querySelector('#end-outcome');
+    const describe = () => {
+      const result = resultFor(select.value, live);
+      outcome.textContent =
+        result === 'V'
+          ? 'Fica registado como vitória.'
+          : result === 'D'
+            ? 'Fica registado como derrota.'
+            : 'Fica registado como inconclusivo: o encontro não teve vencedor.';
+    };
+    select.addEventListener('change', describe);
+    describe();
+
+    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
     dialog.addEventListener('close', () => {
-      const value = dialog.returnValue;
+      const value = dialog.returnValue === 'ok' ? select.value : null;
       dialog.remove();
-      resolve(['V', 'D', 'I'].includes(value) ? value : null);
+      resolve(value);
     });
     document.body.append(dialog);
     dialog.showModal();
@@ -429,6 +458,7 @@ export default {
   },
 
   actions: {
+    ...reviewActions,
     'match:create': (form, event, api) => {
       const value = (id) => form.querySelector(`#${id}`).value.trim();
       const context = {
@@ -447,14 +477,24 @@ export default {
 
       const state = api.state;
       const previous = state.matches.find((m) => nameKey(m.opponent) === nameKey(context.opponent));
-      const profile = previous ? { ...previous.profile, checks: {} } : { ...state.draftProfile };
+      const profile = previous
+        ? { ...previous.profile, checks: {}, inheritedFrom: previous.date, confirmedAt: '' }
+        : { ...state.draftProfile, inheritedFrom: '', confirmedAt: '' };
       delete profile.checks;
 
       api.update((draft) => {
-        draft.active = createMatch(context, { profile, firstServer: Number(value('f-server')) });
-        draft.draftProfile = { balls: [], notes: '', observed: '' };
+        const opponent = ensureOpponent(draft, context.opponent);
+        draft.active = createMatch(
+          { ...context, opponent: opponent.name },
+          { profile, firstServer: Number(value('f-server')), opponentId: opponent.id },
+        );
+        draft.draftProfile = { balls: [], notes: '', observed: '', inheritedFrom: '', confirmedAt: '' };
       });
-      api.toast(previous ? 'Encontro criado com o perfil anterior do adversário.' : 'Encontro criado.');
+      api.toast(
+        previous
+          ? 'Encontro criado. O perfil anterior foi carregado: confirma-o no aquecimento.'
+          : 'Encontro criado.',
+      );
       api.go('tactics');
     },
 
@@ -510,11 +550,15 @@ export default {
     'match:finish': async (el, event, api) => {
       const state = api.state;
       const live = derive(state.active);
-      let result = live.complete ? (live.winner === ME ? RESULTS.WIN : RESULTS.LOSS) : await promptResult();
-      if (!result) return;
+      const ending = live.complete
+        ? 'normal'
+        : await promptEnding({ ...live, score: state.active.score, formatId: state.active.format });
+      if (!ending) return;
+      const result = resultFor(ending, live);
       api.update((draft) => {
         const match = draft.active;
         if (!match) return;
+        match.ending = ending;
         match.result = result;
         draft.matches.unshift(match);
         draft.matches.sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));

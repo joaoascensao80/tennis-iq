@@ -15,7 +15,7 @@
  * Ao publicar uma versao nova, alterar CACHE.
  */
 
-const CACHE = 'tennisiq-v2.0.0';
+const CACHE = 'tennisiq-v2.1.0';
 
 const SHELL = [
   '/',
@@ -48,6 +48,7 @@ const SHELL = [
   '/src/ui/views/history.js',
   '/src/ui/views/settings.js',
   '/src/ui/views/competitions.js',
+  '/src/ui/views/review.js',
 ];
 
 self.addEventListener('install', (event) => {

@@ -6,26 +6,31 @@ Aplicação pessoal para ténis amador de competição: avaliar o adversário no
 aquecimento, obter um plano de jogo concreto, registar o encontro ponto a
 ponto e aprender, encontro a encontro, o que funciona contra quem.
 
-Versão 2.0.0 · aplicação web estática · sem dependências · português de Portugal.
+Versão 2.1.0 · aplicação web estática · sem dependências · português de Portugal.
 
 ---
 
 ## O que faz
 
-**Antes do encontro.** Avalia oito características do adversário com um toque
-em cada escala. O motor devolve três prioridades táticas, com indicações de
-execução, o que testar nos primeiros três jogos e o que evitar. Cada
+**Antes do encontro.** Avalia o adversário com um toque em cada escala: mão
+dominante, nove características e as bolas que o incomodam. O motor devolve
+três prioridades táticas, cada uma com indicações de execução, um teste para
+os primeiros jogos e as suas contraindicações — quando *não* a usar. Cada
 recomendação diz porque foi escolhida.
 
-**Durante o encontro.** Marcador ponto a ponto, com iguais, vantagens,
-tie-break e super tie-break, serviço alternado e aviso de break, set e match
-point. Desfazer exato. Lembretes táticos sempre à vista. A meio do encontro,
-valida cada hipótese: o que resultou fica, o que não resultou sai do plano.
+**Durante o encontro.** Num só ecrã: marcador ponto a ponto com iguais,
+vantagens, tie-break e super tie-break, quem serve a seguir, aviso de break,
+set e match point, a evolução jogo a jogo, a estratégia em curso e a revisão
+tática. Desfazer exato. Valida cada hipótese em campo: o que resultou fica, o
+que não resultou sai do plano.
 
-**Depois.** Histórico por adversário, piso, condições, horário e competição.
-Confronto direto, padrões detetados automaticamente, eficácia histórica de
-cada tática. E, sobretudo: a próxima vez que jogares contra a mesma pessoa, o
-plano já sabe o que funcionou da última vez.
+**Depois.** Histórico por adversário, piso, condições, horário e competição,
+com filtros globais. Média móvel da forma recente, recuperação depois de
+perder o primeiro set e gestão da vantagem depois de o ganhar. Confronto
+direto, padrões detetados automaticamente, eficácia histórica de cada tática —
+e a distinção entre uma observação isolada e uma tendência. Sobretudo: a
+próxima vez que jogares contra a mesma pessoa, o plano já sabe o que funcionou
+da última vez.
 
 ## Começar
 

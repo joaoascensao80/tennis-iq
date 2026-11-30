@@ -36,6 +36,26 @@ Vercel serve os ficheiros tal como estão no repositório.
                             └─────────────────────┘
 ```
 
+## 1.1 A arquitetura proposta é a adequada?
+
+A auditoria pedia confirmação de que uma aplicação web mobile-first, publicada
+na Vercel a partir do GitHub e com Supabase para dados privados, é a escolha
+certa. É, e por razões concretas:
+
+- **Web antes de nativo.** O uso é entre pontos, num telemóvel, e a aplicação
+  instala-se no ecrã principal e funciona sem rede. Uma aplicação nativa
+  obrigaria a lojas, revisões e um canal de distribuição para um utilizador
+  único, sem acrescentar nada que importe aqui.
+- **Vercel.** O projeto é estático. A Vercel serve-o sem configuração, com
+  HTTPS e pré-visualização por commit, e sem custo nesta escala.
+- **GitHub.** Dá histórico, cópia fora do computador e o gatilho de publicação.
+- **Supabase.** O requisito real é um sítio privado para um utilizador. Uma
+  linha por utilizador com políticas RLS resolve isso com sete linhas de SQL, e
+  a autenticação vem incluída. Servidor próprio seria desproporcionado.
+
+A única divergência face ao proposto é não usar ferramenta de construção, pelas
+razões da secção seguinte.
+
 ## 2. Porquê sem ferramenta de construção
 
 A decisão é deliberada e tem consequências práticas:
@@ -70,7 +90,7 @@ conhecem o DOM; `ui/` não contém regras de negócio.
 | `model.js` | Vocabulário fechado (escalas, pisos, formatos), estado inicial, normalização e migração de versões anteriores. |
 | `scoring.js` | Motor de marcador: pontos, jogos, sets, tie-breaks, serviço, situações de pressão. |
 | `stats.js` | Agregações sobre o histórico: registos, agrupamentos, séries, padrões. |
-| `demo.js` | Temporada fictícia, carregada apenas a pedido. |
+| `demo.js` | Temporada fictícia, carregada a pedido e sempre marcada como tal. |
 
 ### `src/tactics/` — motor de decisão
 
@@ -99,7 +119,7 @@ Documentado em [TACTICAL_ENGINE.md](TACTICAL_ENGINE.md).
 | `app.js` | Casca: cabeçalho, barra de separadores, encaminhamento, despacho de ações. |
 | `components.js` | Componentes de apresentação; funções puras que devolvem HTML. |
 | `uistate.js` | Estado efémero da interface (filtros, separadores). Não é persistido. |
-| `views/*.js` | Uma vista por separador, mais `competitions.js` (partilhado). |
+| `views/*.js` | Uma vista por separador, mais `competitions.js` e `review.js`, partilhados. |
 
 ## 4. Modelo de estado
 
@@ -111,6 +131,7 @@ Um único objeto, persistido em `localStorage` sob a chave `tennisiq.state.v2`:
   matches: [ /* encontros terminados, do mais recente para o mais antigo */ ],
   active: null | { /* encontro em curso */ },
   draftProfile: { /* avaliação feita sem encontro criado */ },
+  opponents: [ { id, name, createdAt } ],
   own: { fh: 'Alta', slice: 'Média', ... },
   competitions: [ { name, archived } ],
   settings: { theme, scoringMode, detailedPoints, trackServe, playerName },
@@ -121,18 +142,47 @@ Um encontro:
 
 ```js
 {
-  id, opponent, competition, date, time, surface, venue, format,
-  profile: { fh, bh, serve, ret, move, net, cons, style, balls: [], notes, observed },
+  id, opponentId, opponent, competition, date, time, surface, venue, format,
+  profile: {
+    hand, fh, bh, serve, ret, moveLat, moveFwd, net, cons, style,
+    balls: [], notes, observed, inheritedFrom, confirmedAt,
+  },
   score: { seed: [], log: [], firstServer },
   feedback: { 'press-bh': { value: 'Eficaz', atGame: 6 } },
-  revisions: [ { at, score, cause, efficacy, decision, detail } ],
+  revisions: [ { at, score, games, cause, efficacy, decision, detail } ],
   checks: { 'press-bh': true },
+  ending: 'normal' | 'retired-opponent' | 'retired-me' | 'walkover-…' | 'interrupted',
   result: 'V' | 'D' | 'I',
+  demo: false,
   notes, used,
 }
 ```
 
-### 4.1 O marcador é um registo de eventos
+### 4.1 Identidade dos adversários
+
+`opponents` é um registo permanente. Cada encontro guarda `opponentId` além do
+nome, e tanto as agregações como a memória de eficácia agrupam por
+identificador. A consequência prática: corrigir a grafia de um nome não parte
+o histórico em dois nem apaga o que se aprendeu sobre a pessoa.
+`ensureOpponent()` encontra ou cria a entrada comparando nomes sem acentos,
+maiúsculas nem espaços redundantes — «rui   silva» e «Rui Silva» são o mesmo
+adversário.
+
+### 4.2 Coerência entre marcador e resultado
+
+`result` nunca é escolhido diretamente. É calculado por `resultFor(ending,
+live)`: se o formato foi cumprido, decorre de quem ganhou; se não foi, só há
+vencedor quando alguém desistiu ou faltou, caso contrário o encontro fica
+inconclusivo. Vale tanto ao terminar um encontro como ao editá-lo mais tarde,
+e elimina a possibilidade de uma vitória registada sobre um marcador que não a
+sustenta.
+
+A validação de sets é igualmente estrita: `setIsWon()` só aceita os resultados
+que um set pode realmente ter (6:0 a 6:4, 7:5, 7:6; e os equivalentes
+deslocados no pro set). Resultados como 7:0 ou 8:3 são recusados na introdução
+manual e na edição.
+
+### 4.3 O marcador é um registo de eventos
 
 `score` não guarda o marcador: guarda como se lá chegou.
 
@@ -157,7 +207,7 @@ consequências:
 O custo é recalcular a cada interação. Para um encontro de ténis — algumas
 centenas de eventos — é irrelevante.
 
-### 4.2 Normalização e migração
+### 4.4 Normalização e migração
 
 `normalizeState()` e `normalizeMatch()` correm sempre que o estado é carregado
 ou restaurado. Preenchem campos em falta e convertem o formato da versão 1.1:
@@ -170,6 +220,9 @@ ou restaurado. Preenchem campos em falta e convertem o formato da versão 1.1:
 | `profile.ball: 'Alta'` | `profile.balls: ['Alta']` |
 | `feedback: { id: 'Eficaz' }` | `feedback: { id: { value, atGame } }` |
 | `own: { 'Direita': 'Alta' }` | `own: { fh: 'Alta' }` |
+| `profile.move` | `profile.moveLat` + `profile.moveFwd` |
+| sem identidade de adversário | `opponentId`, criado a partir do nome |
+| sem motivo de fim | `ending: 'normal'` |
 
 A chave antiga de `localStorage` (`tennisIQ-release-local-v1`) é lida se a nova
 não existir, pelo que uma instalação da versão 1.1 no mesmo navegador é
@@ -249,11 +302,23 @@ Ao publicar uma versão nova é preciso alterar a constante `CACHE` em `sw.js`.
 
 ## 8. Verificação
 
-`npm run check` corre `tools/check.mjs`: 33 verificações sobre o marcador
-(jogos, vantagens, tie-breaks, super tie-break, desfazer, serviço, break e set
-points), a migração da versão 1.1, o motor tático (prioridades, exequibilidade,
-incompatibilidades, diversidade, memória, modificadores de piso e de pressão),
-as agregações estatísticas e a cobertura documental das regras.
+`npm run check` corre `tools/check.mjs`: 55 verificações sobre
+
+- **marcador** — jogos, vantagens, tie-breaks, super tie-break, desfazer,
+  serviço, break, set e match points, formatos;
+- **validação** — resultados de set impossíveis (7:0, 8:3, 6:5), pro set,
+  introdução manual, coerência entre marcador, motivo de fim e resultado;
+- **migração** — formatos da versão 1.1, escalas próprias, mobilidade num só
+  eixo, identidade dos adversários;
+- **motor tático** — prioridades, exequibilidade, incompatibilidades absolutas
+  e simétricas, diversidade por família, memória ponderada, modificadores de
+  piso e de pressão, contraindicações, níveis de evidência, geometria segundo
+  a mão dominante;
+- **importação** — ficheiros corrompidos, identificadores repetidos, datas e
+  resultados inválidos, resumo de uma cópia válida;
+- **estatísticas** — registos, confronto direto, média móvel, recuperação e
+  gestão de vantagem;
+- **documentação** — todas as regras e avisos documentados no repositório.
 
 Não há navegador envolvido: o script importa apenas módulos de domínio e de
 táticas, que não dependem do DOM. É essa a razão de a lógica estar separada da
@@ -277,7 +342,7 @@ TennisIQ/
 │  ├─ domain/    model.js · scoring.js · stats.js · demo.js
 │  ├─ tactics/   rules.js · engine.js
 │  ├─ styles/    tokens.css · base.css · components.css
-│  └─ ui/        app.js · components.js · uistate.js · views/
+│  └─ ui/        app.js · components.js · uistate.js · views/ (review.js é partilhado)
 ├─ supabase/schema.sql     tabela e políticas RLS
 ├─ tools/        check.mjs · make-icons.mjs
 ├─ docs/mockups/ orientação gráfica de referência
@@ -294,4 +359,7 @@ TennisIQ/
 | Catálogo separado da aritmética | Regras embebidas no motor | Permite rever as regras sem ler código. |
 | Rotas por fragmento | Rotas por caminho | Funciona em qualquer alojamento estático sem reescritas. |
 | Tipos do sistema | Google Fonts | Arranque instantâneo e funcionamento sem rede. |
+| Resultado derivado do marcador | Resultado escolhido à mão | Impede encontros incoerentes; o motivo de fim cobre desistências. |
+| Identificador permanente de adversário | Agrupar por nome | Renomear deixa de partir histórico e memória. |
+| Dados fictícios marcados, não substitutos | Demonstração a apagar os dados reais | Permite experimentar sem risco e remover só o que é fictício. |
 | Verificação em Node | Testes de navegador | Rápida, sem dependências, corre em CI sem configuração. |

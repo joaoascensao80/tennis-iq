@@ -14,32 +14,32 @@ import { normalizeMatch, DEFAULT_COMPETITIONS } from './model.js';
 const OPPONENTS = [
   {
     name: 'Pedro Martins',
-    profile: { fh: 'Forte', bh: 'Fraca', serve: 'Médio', ret: 'Média', move: 'Boa', net: 'Regular', cons: 'Média', style: 'Agressivo', balls: ['Alta'] },
+    profile: { fh: 'Forte', bh: 'Fraca', serve: 'Médio', ret: 'Média', moveLat: 'Boa', moveFwd: 'Normal', net: 'Regular', cons: 'Média', style: 'Agressivo', balls: ['Alta'], hand: 'Destro' },
     tactics: { 'press-bh': 'Eficaz', 'high-heavy': 'Eficaz', 'come-to-net': 'Ineficaz' },
   },
   {
     name: 'Miguel Santos',
-    profile: { fh: 'Média', bh: 'Média', serve: 'Médio', ret: 'Forte', move: 'Boa', net: 'Pouca', cons: 'Alta', style: 'Defensivo', balls: ['Curta'] },
+    profile: { fh: 'Média', bh: 'Média', serve: 'Médio', ret: 'Forte', moveLat: 'Boa', moveFwd: 'Limitada', net: 'Pouca', cons: 'Alta', style: 'Defensivo', balls: ['Curta'], hand: 'Destro' },
     tactics: { 'vary-depth': 'Eficaz', 'draw-to-net': 'Eficaz', 'extend-rallies': 'Ineficaz' },
   },
   {
     name: 'Ricardo Costa',
-    profile: { fh: 'Forte', bh: 'Média', serve: 'Forte', ret: 'Média', move: 'Normal', net: 'Forte', cons: 'Média', style: 'Agressivo', balls: ['Baixa'] },
+    profile: { fh: 'Forte', bh: 'Média', serve: 'Forte', ret: 'Média', moveLat: 'Normal', moveFwd: 'Boa', net: 'Forte', cons: 'Média', style: 'Agressivo', balls: ['Baixa'], hand: 'Canhoto' },
     tactics: { 'return-deep-center': 'Eficaz', 'slice-low': 'Eficaz', 'wide-angles': 'Inconclusivo' },
   },
   {
     name: 'André Silva',
-    profile: { fh: 'Média', bh: 'Fraca', serve: 'Fraco', ret: 'Fraca', move: 'Limitada', net: 'Regular', cons: 'Baixa', style: 'Equilibrado', balls: ['Profunda'] },
+    profile: { fh: 'Média', bh: 'Fraca', serve: 'Fraco', ret: 'Fraca', moveLat: 'Limitada', moveFwd: 'Limitada', net: 'Regular', cons: 'Baixa', style: 'Equilibrado', balls: ['Profunda'], hand: 'Destro' },
     tactics: { 'attack-second': 'Eficaz', 'press-bh': 'Eficaz', 'wide-angles': 'Eficaz' },
   },
   {
     name: 'Tiago Lopes',
-    profile: { fh: 'Média', bh: 'Forte', serve: 'Médio', ret: 'Média', move: 'Boa', net: 'Pouca', cons: 'Alta', style: 'Defensivo', balls: ['Lenta'] },
+    profile: { fh: 'Média', bh: 'Forte', serve: 'Médio', ret: 'Média', moveLat: 'Boa', moveFwd: 'Normal', net: 'Pouca', cons: 'Alta', style: 'Defensivo', balls: ['Lenta'], hand: 'Destro' },
     tactics: { 'take-pace': 'Eficaz', 'press-bh': 'Ineficaz', 'attack-short': 'Eficaz' },
   },
   {
     name: 'Francisco Reis',
-    profile: { fh: 'Forte', bh: 'Média', serve: 'Forte', ret: 'Forte', move: 'Normal', net: 'Regular', cons: 'Média', style: 'Equilibrado', balls: ['Alta', 'Com ângulo'] },
+    profile: { fh: 'Forte', bh: 'Média', serve: 'Forte', ret: 'Forte', moveLat: 'Normal', moveFwd: 'Normal', net: 'Regular', cons: 'Média', style: 'Equilibrado', balls: ['Alta', 'Com ângulo'], hand: 'Destro' },
     tactics: { 'first-serve-pct': 'Eficaz', 'high-heavy': 'Inconclusivo', 'center-neutral': 'Eficaz' },
   },
 ];
@@ -107,7 +107,7 @@ export function demoMatches(reference = new Date()) {
       surface: index % 5 === 0 ? 'Rápido' : index % 7 === 0 ? 'Sintético' : 'Terra batida',
       venue: index % 4 === 0 ? 'Coberto' : 'Outdoor',
       format: 'bo3',
-      profile: { ...opponent.profile, notes: '', observed: '' },
+      profile: { ...opponent.profile, notes: '', observed: '', confirmedAt: '2026-01-01T00:00:00.000Z' },
       score: {
         seed: sets.map(([a, b]) => ({
           games: [a, b],
@@ -121,6 +121,8 @@ export function demoMatches(reference = new Date()) {
       feedback,
       revisions: [],
       checks: {},
+      demo: true,
+      ending: 'normal',
       notes: (won ? NOTES_WIN : NOTES_LOSS)[index % 4],
       used: USED[index % USED.length],
       result: won ? 'V' : 'D',

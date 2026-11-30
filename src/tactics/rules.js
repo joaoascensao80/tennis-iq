@@ -5,22 +5,21 @@
  * conhecimento de tenis: todo o conhecimento vive aqui, para que possa ser
  * lido, discutido e alterado sem tocar na pontuacao.
  *
- * Campos de uma regra
- * -------------------
+ * Anatomia de uma regra (os sete campos pedidos na auditoria)
+ * -----------------------------------------------------------
  *  id          identificador estavel (usado na memoria de eficacia; nao mudar)
- *  title       nome curto mostrado no plano
- *  family      familia tatica; usada para diversidade e incompatibilidades
- *  phase       momento do jogo: 'fundo' | 'serviço' | 'resposta' | 'rede'
- *  summary     uma frase que descreve a intencao
- *  cues        2 a 3 indicacoes concretas de execucao
- *  test        o que confirmar nos primeiros jogos
- *  base(c)     prioridade de base, 0 a 10. Zero significa "nao indicada".
- *  why(c)      texto que justifica o acionamento (mostrado ao utilizador)
- *  requires(c) `null` se exequivel; uma string com o motivo se nao for
- *  surface     modificadores por piso
- *  venue       modificadores por condicao
- *  hard        incompatibilidades absolutas (so uma delas entra no plano)
- *  soft        incompatibilidades parciais (penalizacao de prioridade)
+ *  summary     descricao: a intencao da tatica numa frase
+ *  base(c)     condicoes de aplicacao, traduzidas em prioridade 0 a 10.
+ *              Zero significa "nenhuma condicao acionada"
+ *  against     contraindicacoes: quando NAO usar, mesmo que acionada
+ *  requires(c) requisitos tecnicos proprios; `null` se exequivel, caso
+ *              contrario a razao pela qual nao e
+ *  test        teste de validacao a fazer nos primeiros jogos
+ *  cues        recomendacoes de execucao
+ *
+ * Campos de apoio: `title`, `family` (diversidade e incompatibilidades),
+ * `phase`, `why(c)` (justificacao mostrada), `surface`/`venue`
+ * (modificadores), `hard`/`soft` (incompatibilidades).
  *
  * Convencoes das escalas: ver src/domain/model.js.
  */
@@ -46,13 +45,46 @@ const can = (c, key, min = 1) => {
 const needs = (c, key, label, min = 1) =>
   can(c, key, min) ? null : `Requer ${label.toLowerCase()} pelo menos média; está avaliada como baixa.`;
 
-/** O lado mais fraco conhecido do adversario. */
+/** O lado mais fraco conhecido do adversario ('esquerda' | 'direita' | null). */
 export function weakWing(c) {
   const fh = lv(c, 'fh');
   const bh = lv(c, 'bh');
   if (bh !== null && (fh === null || bh < fh)) return 'esquerda';
   if (fh !== null && (bh === null || fh < bh)) return 'direita';
   return null;
+}
+
+/** O adversario e canhoto? */
+export const lefty = (c) => c.opp?.hand === 'Canhoto';
+
+/**
+ * Onde servir para atingir o lado fraco, tendo em conta a mao dominante.
+ *
+ * Num destro a esquerda fica do lado da vantagem, pelo que o serviço aberto
+ * nesse lado procura a esquerda. Num canhoto a geometria inverte-se.
+ */
+export function serveCue(c) {
+  const wing = weakWing(c);
+  if (!wing) return 'Alterna aberto e ao corpo e observa qual devolve pior.';
+  const backhandSide = lefty(c) ? 'igualdade' : 'vantagem';
+  const forehandSide = lefty(c) ? 'vantagem' : 'igualdade';
+  return wing === 'esquerda'
+    ? `Aberto no lado da ${backhandSide} e ao corpo no lado da ${forehandSide}: em ambos os casos procura a esquerda dele.`
+    : `Aberto no lado da ${forehandSide}, onde a direita dele fica mais exposta.`;
+}
+
+/** A diagonal em que o lado fraco do adversario trabalha mais. */
+export function diagonalCue(c) {
+  const wing = weakWing(c);
+  if (!wing) return 'Fixa-o numa diagonal e muda apenas com bola favorável.';
+  if (wing === 'esquerda') {
+    return lefty(c)
+      ? 'Sendo canhoto, a esquerda dele cruza com a tua esquerda: é essa a diagonal a manter.'
+      : 'A esquerda dele cruza com a tua direita: é essa a diagonal a manter.';
+  }
+  return lefty(c)
+    ? 'Sendo canhoto, a direita dele cruza com a tua direita.'
+    : 'A direita dele cruza com a tua esquerda.';
 }
 
 /* --- Catalogo ------------------------------------------------------------- */
@@ -79,6 +111,10 @@ export const TACTICS = [
     why: (c) => (is(c, 'bh', 'Fraca')
       ? 'A esquerda foi avaliada como fraca.'
       : 'A direita é a arma dele; a esquerda é o lado menos perigoso.'),
+    against: [
+      'Se ele contornar sistematicamente para bater de direita, deixa de ser pressão: muda de alvo ou abre o campo.',
+      'Não insistas se a devolução dele continuar profunda ao fim de cinco bolas.',
+    ],
     requires: () => null,
     surface: { 'Terra batida': 1 },
     hard: ['press-fh'],
@@ -97,6 +133,9 @@ export const TACTICS = [
     test: 'Confirma se a direita dele devolve curto sob pressão de profundidade.',
     base: (c) => (is(c, 'fh', 'Fraca') ? 10 : is(c, 'fh', 'Média') && is(c, 'bh', 'Forte') ? 6 : 0),
     why: () => 'A direita é o lado mais frágil na avaliação feita.',
+    against: [
+      'Uma direita fraca em qualidade pode continuar perigosa em velocidade: não lhe dês bola curta nesse lado.',
+    ],
     requires: () => null,
     surface: { 'Terra batida': 1 },
     hard: ['press-bh'],
@@ -119,12 +158,17 @@ export const TACTICS = [
     base: (c) => {
       if (ball(c, 'Alta')) return 10;
       if (is(c, 'style', 'Agressivo')) return 5;
-      if (is(c, 'move', 'Limitada')) return 4;
+      if (is(c, 'moveFwd', 'Limitada')) return 4;
       return 0;
     },
     why: (c) => (ball(c, 'Alta')
       ? 'A bola alta foi marcada como desconfortável para ele.'
       : 'Contra um jogador agressivo, a altura rouba-lhe tempo de ataque.'),
+    against: [
+      'Em relva e em piso rápido a bola alta não sobe o suficiente: perde o efeito e dá-lhe tempo.',
+      'Contra quem bate bem acima do ombro, a bola alta é um presente.',
+      'Alto sem profundidade é bola para atacar. Se não conseguires o comprimento, não insistas.',
+    ],
     requires: (c) => needs(c, 'topspin', 'topspin'),
     surface: { 'Terra batida': 2, Relva: -2, 'Rápido': -1 },
     venue: { Coberto: -1 },
@@ -144,10 +188,15 @@ export const TACTICS = [
     test: 'Dois slices profundos por jogo: repara se levanta a bola curta.',
     base: (c) => {
       if (ball(c, 'Baixa')) return 10;
-      if (is(c, 'bh', 'Fraca') && is(c, 'move', 'Limitada')) return 6;
+      if (is(c, 'bh', 'Fraca') && is(c, 'moveFwd', 'Limitada')) return 6;
       return 0;
     },
     why: (c) => (ball(c, 'Baixa') ? 'A bola baixa foi marcada como desconfortável.' : 'A esquerda fraca sofre mais com o impacto baixo.'),
+    against: [
+      'Slice curto ou sem profundidade puxa-o para dentro do campo: é o contrário do que se pretende.',
+      'Em terra batida a bola baixa perde efeito e dá-lhe tempo para se preparar.',
+      'Não uses contra quem tem boa entrada no campo e gosta de bater em subida.',
+    ],
     requires: (c) => needs(c, 'slice', 'slice'),
     surface: { Relva: 2, 'Rápido': 1, 'Terra batida': -1 },
     hard: ['high-heavy'],
@@ -168,10 +217,15 @@ export const TACTICS = [
     test: 'Duas bolas tomadas cedo por jogo. Mede os erros dele, não os winners teus.',
     base: (c) => {
       if (ball(c, 'Rápida')) return 9;
-      if (is(c, 'move', 'Limitada') && is(c, 'cons', 'Alta')) return 6;
+      if (is(c, 'moveLat', 'Limitada') && is(c, 'cons', 'Alta')) return 6;
       return 0;
     },
     why: (c) => (ball(c, 'Rápida') ? 'A bola rápida foi marcada como desconfortável.' : 'Tirar tempo a um jogador lento compensa a consistência dele.'),
+    against: [
+      'Tirar tempo também te tira margem: com o marcador apertado, volta ao padrão seguro.',
+      'Em terra batida o ressalto alto torna o impacto em subida muito mais arriscado.',
+      'Se os teus erros não forçados subirem dois jogos seguidos, abandona.',
+    ],
     requires: (c) => needs(c, 'cons', 'consistência'),
     surface: { 'Rápido': 1, Relva: 1, 'Terra batida': -1 },
     venue: { Coberto: 1 },
@@ -195,6 +249,10 @@ export const TACTICS = [
       return 0;
     },
     why: (c) => (ball(c, 'Lenta') ? 'A bola lenta foi marcada como desconfortável.' : 'Um agressivo pouco consistente erra mais quando não lhe dão ritmo.'),
+    against: [
+      'Lento sem profundidade é bola para ele entrar no campo e decidir.',
+      'Contra um construtor paciente, retirar ritmo entrega-lhe a iniciativa.',
+    ],
     requires: () => null,
     surface: { 'Terra batida': 1, 'Rápido': -1 },
     hard: ['take-time'],
@@ -217,6 +275,10 @@ export const TACTICS = [
       return 0;
     },
     why: () => 'Contra alta consistência, a variação é mais rentável do que a força.',
+    against: [
+      'Variar por variar aumenta o teu erro. Cada mudança tem de ter uma intenção.',
+      'Em pontos importantes, volta ao padrão que conheces melhor.',
+    ],
     requires: () => null,
     surface: {},
     hard: [],
@@ -238,6 +300,9 @@ export const TACTICS = [
     test: 'Começa cruzado profundo e observa qual a devolução que gera bola curta.',
     base: () => 4,
     why: () => 'Padrão de base: ganha terreno sem aumentar o risco.',
+    against: [
+      'Cruzado curto é a bola que mais ângulos lhe abre. Profundidade antes de tudo.',
+    ],
     requires: () => null,
     surface: {},
     hard: [],
@@ -255,11 +320,17 @@ export const TACTICS = [
     ],
     test: 'Abre o campo duas vezes por jogo e mede o tempo de recuperação dele.',
     base: (c) => {
-      if (is(c, 'move', 'Limitada')) return 9;
+      if (is(c, 'moveLat', 'Limitada')) return 9;
       if (ball(c, 'Com ângulo')) return 8;
       return 0;
     },
-    why: (c) => (is(c, 'move', 'Limitada') ? 'A mobilidade limitada é a vulnerabilidade mais explorável.' : 'A bola com ângulo foi marcada como desconfortável.'),
+    why: (c) => (is(c, 'moveLat', 'Limitada')
+      ? 'A deslocação lateral limitada é a vulnerabilidade mais explorável.'
+      : 'A bola com ângulo foi marcada como desconfortável.'),
+    against: [
+      'Abrir ângulo abre-o também para ti: se a bola não for profunda, ficas descoberto.',
+      'Não abras a partir de posição defensiva.',
+    ],
     requires: (c) => needs(c, 'topspin', 'topspin'),
     surface: { 'Terra batida': 1 },
     hard: ['center-neutral'],
@@ -277,11 +348,15 @@ export const TACTICS = [
     ],
     test: 'Uma ou duas mudanças paralelas por jogo; conta quantas acabam em ponto teu.',
     base: (c) => {
-      if (is(c, 'move', 'Limitada') && weakWing(c)) return 7;
+      if (is(c, 'moveLat', 'Limitada') && weakWing(c)) return 7;
       if (weakWing(c)) return 5;
       return 0;
     },
-    why: (c) => `Depois de o fixares na diagonal, o espaço abre do lado da ${weakWing(c) || 'devolução mais curta'}.`,
+    why: (c) => `${diagonalCue(c)} O espaço abre do lado contrário depois de o fixares.`,
+    against: [
+      'Mudar paralelo de bola baixa ou em desequilíbrio é o erro mais caro do ténis amador.',
+      'Mais do que duas por jogo e deixa de ser surpresa.',
+    ],
     requires: (c) => needs(c, 'fh', 'direita'),
     surface: { 'Rápido': 1 },
     hard: [],
@@ -299,12 +374,16 @@ export const TACTICS = [
     ],
     test: 'Em bolas difíceis, responde sempre pelo centro e vê se o ataque dele baixa.',
     base: (c) => {
-      if (is(c, 'style', 'Agressivo') && is(c, 'move', 'Boa')) return 7;
+      if (is(c, 'style', 'Agressivo') && is(c, 'moveLat', 'Boa')) return 7;
       if (is(c, 'style', 'Agressivo')) return 6;
       if (is(c, 'net', 'Forte')) return 5;
       return 0;
     },
     why: () => 'Sem ângulo para usar, um jogador agressivo tem de criar tudo do zero.',
+    against: [
+      'Pelo centro ele também não tem de se deslocar: não é padrão para ganhar pontos, é para não os perder.',
+      'Contra quem domina a direita invertida, o centro é onde ele quer a bola.',
+    ],
     requires: () => null,
     surface: {},
     hard: ['wide-angles'],
@@ -330,6 +409,10 @@ export const TACTICS = [
       return 0;
     },
     why: (c) => (ball(c, 'Profunda') ? 'A bola profunda foi marcada como desconfortável.' : 'A profundidade retira-lhe a posição de ataque.'),
+    against: [
+      'Procurar profundidade com pouca margem sobre a rede é a receita para o erro longo.',
+      'Se ele joga bem de trás, só a profundidade não chega: tem de haver variação.',
+    ],
     requires: () => null,
     surface: {},
     hard: [],
@@ -348,11 +431,20 @@ export const TACTICS = [
     test: 'Uma bola curta controlada por jogo: ele entra bem no campo ou chega tarde?',
     base: (c) => {
       if (ball(c, 'Curta')) return 9;
-      if (is(c, 'move', 'Limitada')) return 6;
+      if (is(c, 'moveFwd', 'Limitada')) return 7;
       if (is(c, 'style', 'Defensivo') && is(c, 'cons', 'Alta')) return 6;
       return 0;
     },
-    why: (c) => (ball(c, 'Curta') ? 'A bola curta foi marcada como desconfortável.' : 'Quem joga longe da linha sofre com a mudança de profundidade.'),
+    why: (c) => (ball(c, 'Curta')
+      ? 'A bola curta foi marcada como desconfortável.'
+      : is(c, 'moveFwd', 'Limitada')
+        ? 'Entra mal no campo: a bola curta obriga-o a fazer exatamente isso.'
+        : 'Quem joga longe da linha sofre com a mudança de profundidade.'),
+    against: [
+      'Bola curta com o adversário dentro do campo é ponto perdido. Só depois de o empurrares.',
+      'Não uses com vento de frente nem em relva, onde o ressalto morre e a tua margem desaparece.',
+      'Se ele chegar bem às duas primeiras, deixa de ser arma.',
+    ],
     requires: (c) =>
       can(c, 'drop', 1) || can(c, 'slice', 1)
         ? null
@@ -376,10 +468,14 @@ export const TACTICS = [
     test: 'Leva-o à rede duas vezes e observa o primeiro vólei.',
     base: (c) => {
       if (is(c, 'net', 'Pouca')) return 9;
-      if (is(c, 'net', 'Regular') && is(c, 'move', 'Limitada')) return 6;
+      if (is(c, 'net', 'Regular') && is(c, 'moveFwd', 'Limitada')) return 6;
       return 0;
     },
     why: () => 'O jogo de rede é o ponto fraco declarado dele.',
+    against: [
+      'Se ele cobre bem a rede depois do primeiro vólei, estás a oferecer-lhe o ponto.',
+      'Não o chames à rede sem teres o passing preparado: a bola curta sem plano é só uma bola curta.',
+    ],
     requires: (c) => needs(c, 'slice', 'slice'),
     surface: { 'Terra batida': 1 },
     hard: [],
@@ -399,10 +495,15 @@ export const TACTICS = [
     base: (c) => {
       const passing = Math.min(lv(c, 'fh') ?? 2, lv(c, 'bh') ?? 2);
       if (passing === 0) return 8;
-      if (is(c, 'move', 'Limitada')) return 6;
+      if (is(c, 'moveLat', 'Limitada')) return 6;
       return 0;
     },
     why: () => 'O passing dele é o golpe mais frágil sob pressão de tempo.',
+    against: [
+      'Subir atrás de bola média é entregar o ponto. Só atrás de bola profunda.',
+      'Em terra batida o tempo extra que ele ganha anula quase sempre a subida.',
+      'Com o lob dele a funcionar, muda de plano em vez de insistir.',
+    ],
     requires: (c) => needs(c, 'volley', 'vólei'),
     surface: { 'Rápido': 1, Relva: 2, 'Terra batida': -1 },
     venue: { Coberto: 1 },
@@ -428,6 +529,10 @@ export const TACTICS = [
       return 3;
     },
     why: (c) => (is(c, 'cons', 'Baixa') ? 'A consistência baixa é a fonte mais barata de pontos.' : 'Padrão de segurança: transfere o risco para ele.'),
+    against: [
+      'Contra quem é mais consistente e mais fresco do que tu, prolongar é jogar o jogo dele.',
+      'Com a tua resistência em baixo, trocas longas custam-te o terceiro set.',
+    ],
     requires: (c) => needs(c, 'stamina', 'resistência'),
     surface: { 'Terra batida': 2, 'Rápido': -1, Relva: -1 },
     hard: [],
@@ -450,6 +555,10 @@ export const TACTICS = [
       return 0;
     },
     why: () => 'Um jogador que devolve muito acaba por oferecer bolas curtas; o ganho está em aproveitá-las.',
+    against: [
+      'Atacar com o pé atrás da linha não é atacar: é acelerar de posição defensiva.',
+      'Contra bom passing, atacar sem ir à rede deixa-te no meio do campo, que é o pior sítio.',
+    ],
     requires: (c) => needs(c, 'move', 'mobilidade'),
     surface: {},
     hard: [],
@@ -464,12 +573,16 @@ export const TACTICS = [
     phase: 'serviço',
     summary: 'Começar o ponto já com vantagem de direção.',
     cues: [
-      'Aberto na vantagem e ao corpo na igualdade, conforme o lado fraco.',
+      (c) => serveCue(c),
       'Primeira bola depois do serviço para o mesmo lado.',
     ],
     test: 'Serve três vezes para o lado fraco e mede a qualidade da resposta.',
     base: (c) => (weakWing(c) ? 8 : 0),
-    why: (c) => `A ${weakWing(c)} dele é o lado menos seguro na devolução.`,
+    why: (c) => `A ${weakWing(c)} dele é o lado menos seguro na devolução.${lefty(c) ? ' É canhoto: a geometria do serviço inverte-se.' : ''}`,
+    against: [
+      'Servir sempre para o mesmo lado torna-te previsível: uma vez em cada quatro, serve ao corpo.',
+      'Com percentagem baixa de primeiro serviço, a direção é um luxo. Primeiro a bola em campo.',
+    ],
     requires: () => null,
     surface: {},
     hard: [],
@@ -492,6 +605,9 @@ export const TACTICS = [
       return 0;
     },
     why: (c) => (is(c, 'ret', 'Forte') ? 'Ele responde bem: o segundo serviço é o teu maior risco.' : 'Com o serviço avaliado como baixo, a percentagem vale mais do que a velocidade.'),
+    against: [
+      'Percentagem com bola curta e lenta é pior do que um segundo serviço: tem de continuar a ser profunda.',
+    ],
     requires: () => null,
     surface: {},
     hard: [],
@@ -514,6 +630,9 @@ export const TACTICS = [
       return 0;
     },
     why: () => 'Com a resposta dele frágil, o ponto resolve-se nas duas primeiras pancadas.',
+    against: [
+      'O padrão só é válido se o serviço tiver qualidade: com segundo serviço curto, joga a primeira bola com margem.',
+    ],
     requires: (c) => needs(c, 'serve', 'serviço'),
     surface: { 'Rápido': 1, Relva: 1 },
     hard: [],
@@ -538,6 +657,10 @@ export const TACTICS = [
       return 0;
     },
     why: () => 'O segundo serviço dele é a bola mais atacável do encontro.',
+    against: [
+      'Atacar não é acelerar: duas respostas falhadas seguidas e voltas a profundidade com margem.',
+      'Se ele tiver segundo serviço com muito efeito, entrar no campo pode tirar-te tempo em vez de lho tirar.',
+    ],
     requires: (c) => needs(c, 'ret', 'resposta'),
     surface: {},
     hard: [],
@@ -556,6 +679,9 @@ export const TACTICS = [
     test: 'Nos primeiros jogos, mete todas as respostas ao primeiro serviço em campo.',
     base: (c) => (is(c, 'serve', 'Forte') ? 8 : 0),
     why: () => 'Contra um serviço forte, a prioridade é devolver em jogo com profundidade.',
+    against: [
+      'Pelo centro ele mantém a posição: serve para neutralizar, não para ganhar o ponto na resposta.',
+    ],
     requires: () => null,
     surface: { 'Rápido': 1, Relva: 1 },
     hard: [],
@@ -563,11 +689,12 @@ export const TACTICS = [
   },
 ];
 
-/* --- Avisos (riscos a evitar) --------------------------------------------- */
+/* --- Avisos (riscos gerais) ----------------------------------------------- */
 
 /**
  * Avisos nao sao taticas: nao competem por prioridade nem entram na memoria
- * de eficacia. Sao restricoes que acompanham o plano.
+ * de eficacia. Sao restricoes gerais do encontro, ao contrario das
+ * contraindicacoes, que pertencem a uma tatica concreta.
  */
 export const CAUTIONS = [
   {
@@ -592,8 +719,13 @@ export const CAUTIONS = [
   },
   {
     id: 'retriever',
-    when: (c) => is(c, 'move', 'Boa') && is(c, 'cons', 'Alta'),
+    when: (c) => is(c, 'moveLat', 'Boa') && is(c, 'cons', 'Alta'),
     text: 'Ele chega a tudo e devolve tudo. Winners forçados são a forma mais rápida de perder este encontro.',
+  },
+  {
+    id: 'lefty',
+    when: (c) => lefty(c),
+    text: 'Canhoto: o serviço dele abre para a tua esquerda no lado da vantagem, e a diagonal natural da troca inverte-se. Confirma a geometria nos primeiros jogos.',
   },
   {
     id: 'own-stamina',
@@ -614,6 +746,11 @@ export const GROUND_RULES = [
   'Em defesa: alto e profundo. Em ataque: entrar no campo e usar o espaço.',
   'Nas mudanças de lado: como estou a ganhar pontos e como os estou a perder?',
 ];
+
+/** Resolve as recomendacoes de execucao, que podem depender do contexto. */
+export function cuesFor(tactic, ctx) {
+  return tactic.cues.map((cue) => (typeof cue === 'function' ? cue(ctx) : cue));
+}
 
 export const TACTIC_BY_ID = Object.fromEntries(TACTICS.map((t) => [t.id, t]));
 export const FAMILIES = [...new Set(TACTICS.map((t) => t.family))];

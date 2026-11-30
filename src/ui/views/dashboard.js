@@ -14,16 +14,89 @@ import {
   competitiveIndicators,
   gameBalance,
   winRateSeries,
+  movingWinRate,
+  firstSetSplit,
   patterns,
   tacticEffectiveness,
 } from '../../domain/stats.js';
 import { TACTIC_BY_ID } from '../../tactics/rules.js';
-import { card, kpi, lineChart, groupMeters, matchRow, empty, select, field } from '../components.js';
+import { card, kpi, lineChart, groupMeters, matchRow, empty, select, field, filterBar } from '../components.js';
+import { SURFACES } from '../../domain/model.js';
 import { ui, setUi } from '../uistate.js';
 
+const PERIODS = [
+  { value: 'all', label: 'Sempre' },
+  { value: '3m', label: '3 meses', months: 3 },
+  { value: '12m', label: '12 meses', months: 12 },
+];
+
+/**
+ * Filtros globais do painel: competição, piso, período e inclusão dos dados
+ * de demonstração. Todos os indicadores da vista usam este mesmo conjunto.
+ */
 function filtered(state) {
-  if (!ui.dashboardCompetition) return state.matches;
-  return state.matches.filter((m) => m.competition === ui.dashboardCompetition);
+  const period = PERIODS.find((p) => p.value === ui.dashboardPeriod);
+  let since = '';
+  if (period?.months) {
+    const date = new Date();
+    date.setMonth(date.getMonth() - period.months);
+    since = date.toISOString().slice(0, 10);
+  }
+
+  return state.matches.filter((match) => {
+    if (!ui.includeDemo && match.demo) return false;
+    if (ui.dashboardCompetition && match.competition !== ui.dashboardCompetition) return false;
+    if (ui.dashboardSurface && match.surface !== ui.dashboardSurface) return false;
+    if (since && match.date < since) return false;
+    return true;
+  });
+}
+
+function filterPanel(state) {
+  const demoCount = state.matches.filter((m) => m.demo).length;
+  return card({
+    title: 'Filtros',
+    iconName: 'search',
+    hint: `${filtered(state).length} de ${state.matches.length}`,
+    body: html`
+      <div class="grid grid-2">
+        ${raw(
+          field({
+            label: 'Competição',
+            control: select({
+              id: 'dash-competition',
+              options: state.competitions.map((c) => c.name),
+              value: ui.dashboardCompetition,
+              placeholder: 'Todas',
+              action: 'dashboard:competition',
+            }),
+          }),
+        )}
+        ${raw(
+          field({
+            label: 'Piso',
+            control: select({
+              id: 'dash-surface',
+              options: SURFACES,
+              value: ui.dashboardSurface,
+              placeholder: 'Todos',
+              action: 'dashboard:surface',
+            }),
+          }),
+        )}
+      </div>
+      <div class="field">
+        <span class="field__label">Período</span>
+        ${raw(filterBar({ action: 'dashboard:period', options: PERIODS, value: ui.dashboardPeriod }))}
+      </div>
+      ${demoCount
+        ? raw(
+            `<button type="button" class="btn btn--ghost btn--sm" data-action="dashboard:demo">` +
+              `${ui.includeDemo ? 'Excluir' : 'Incluir'} os ${demoCount} encontros de demonstração</button>`,
+          )
+        : ''}
+    `,
+  });
 }
 
 function headlineKpis(matches) {
@@ -68,6 +141,32 @@ function indicatorCard(matches) {
           }),
         )}
       </div>
+    `,
+  });
+}
+
+function resilienceCard(matches) {
+  const split = firstSetSplit(matches);
+  const line = (label, entry, hint) => {
+    if (!entry.decided) return `<p class="small muted">${label}: sem dados suficientes.</p>`;
+    return meterRow(label, entry, hint);
+  };
+  const meterRow = (label, entry, hint) => `
+    <div class="meter ${entry.rate !== null && entry.rate < 50 ? 'meter--clay' : ''}">
+      <div class="meter__head">
+        <span>${esc(label)}<span class="muted small"> · ${entry.wins}V / ${entry.losses}D</span></span>
+        <b>${entry.rate === null ? '—' : `${entry.rate}%`}</b>
+      </div>
+      <div class="meter__track"><i class="meter__fill" style="width:${entry.rate || 0}%"></i></div>
+      <span class="field__hint">${esc(hint)}</span>
+    </div>`;
+
+  return card({
+    title: 'Recuperação e gestão de vantagem',
+    iconName: 'spark',
+    body: html`
+      ${raw(line('Depois de perder o primeiro set', split.afterLosing, 'Capacidade de dar a volta ao encontro.'))}
+      ${raw(line('Depois de ganhar o primeiro set', split.afterWinning, 'Capacidade de fechar o que já estava ganho.'))}
     `,
   });
 }
@@ -133,19 +232,7 @@ export default {
     const insights = patterns(matches);
 
     return html`
-      ${raw(
-        field({
-          label: 'Competição',
-          control: select({
-            id: 'dash-competition',
-            options: state.competitions.map((c) => c.name),
-            value: ui.dashboardCompetition,
-            placeholder: 'Todas as competições',
-            action: 'dashboard:competition',
-          }),
-        }),
-      )}
-
+      ${raw(filterPanel(state))}
       ${raw(headlineKpis(matches))}
       ${raw(indicatorCard(matches))}
 
@@ -159,7 +246,14 @@ export default {
           )
         : ''}
 
-      ${raw(card({ title: 'Evolução de resultados', iconName: 'trend', body: lineChart(winRateSeries(matches)) }))}
+      ${raw(
+        card({
+          title: 'Evolução de resultados',
+          iconName: 'trend',
+          body: lineChart(winRateSeries(matches), { moving: movingWinRate(matches, 5) }),
+        }),
+      )}
+      ${raw(resilienceCard(matches))}
       ${raw(card({ title: 'Desempenho por piso', iconName: 'court', body: groupMeters(groupBy(matches, (m) => m.surface)) }))}
       ${raw(
         card({
@@ -212,6 +306,18 @@ export default {
   actions: {
     'dashboard:competition': (el, event, api) => {
       setUi({ dashboardCompetition: el.value });
+      api.render();
+    },
+    'dashboard:surface': (el, event, api) => {
+      setUi({ dashboardSurface: el.value });
+      api.render();
+    },
+    'dashboard:period': (el, event, api) => {
+      setUi({ dashboardPeriod: el.dataset.value });
+      api.render();
+    },
+    'dashboard:demo': (el, event, api) => {
+      setUi({ includeDemo: !ui.includeDemo });
       api.render();
     },
     'dashboard:new': (el, event, api) => api.go('match'),

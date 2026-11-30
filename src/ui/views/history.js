@@ -9,16 +9,21 @@ import {
   SURFACES,
   VENUES,
   FORMATS,
+  HANDS,
   OPPONENT_TRAITS,
   UNCOMFORTABLE_BALLS,
   RESULTS,
+  ENDINGS,
   normalizeMatch,
+  validateBackup,
+  ensureOpponent,
+  resultFor,
   nameKey,
 } from '../../domain/model.js';
-import { derive, compactScore, scoreline } from '../../domain/scoring.js';
+import { derive, compactScore, scoreline, setIsWon, formatOf } from '../../domain/scoring.js';
 import { opponents, patterns } from '../../domain/stats.js';
 import { TACTIC_BY_ID } from '../../tactics/rules.js';
-import { exportJSON, isValidBackup, replaceState } from '../../core/store.js';
+import { exportJSON, replaceState } from '../../core/store.js';
 import {
   card,
   switcher,
@@ -164,16 +169,13 @@ function editForm(state, match) {
               )}
               ${raw(
                 field({
-                  label: 'Resultado',
+                  label: 'Como terminou',
                   control: select({
-                    id: 'ed-result',
-                    options: [
-                      { value: RESULTS.WIN, label: 'Vitória' },
-                      { value: RESULTS.LOSS, label: 'Derrota' },
-                      { value: RESULTS.UNKNOWN, label: 'Inconclusivo' },
-                    ],
-                    value: match.result || RESULTS.UNKNOWN,
+                    id: 'ed-ending',
+                    options: ENDINGS.map((e) => ({ value: e.key, label: e.label })),
+                    value: match.ending || 'normal',
                   }),
+                  hint: 'O resultado é calculado a partir do marcador e deste motivo.',
                 }),
               )}
             </div>
@@ -181,7 +183,11 @@ function editForm(state, match) {
               field({
                 label: 'Sets',
                 control: `<input id="ed-sets" value="${esc(setsText)}" placeholder="6:4, 7:5">`,
-                hint: 'Se alterares o marcador, a sequência ponto a ponto é descartada para não guardar uma evolução falsa.',
+                hint:
+                  `Resultados possíveis neste formato: até ${FORMATS[match.format].gamesPerSet}:${FORMATS[match.format].gamesPerSet - 2}, ` +
+                  `${FORMATS[match.format].gamesPerSet + 1}:${FORMATS[match.format].gamesPerSet - 1} ou ` +
+                  `${FORMATS[match.format].gamesPerSet + 1}:${FORMATS[match.format].gamesPerSet}. ` +
+                  'Alterar o marcador descarta a sequência ponto a ponto, para não guardar uma evolução falsa.',
               }),
             )}
           `,
@@ -193,6 +199,16 @@ function editForm(state, match) {
           title: 'Perfil do adversário',
           iconName: 'target',
           body: html`
+            ${raw(
+              ratingRow({
+                label: 'Mão dominante',
+                iconName: 'racket',
+                name: 'hand',
+                action: 'history:rate',
+                options: HANDS,
+                value: match.profile?.hand || '',
+              }),
+            )}
             ${raw(
               OPPONENT_TRAITS.map((trait) =>
                 ratingRow({
@@ -491,6 +507,24 @@ export default {
         return;
       }
 
+      // Validacao estrita: 7:0 ou 8:3 nao sao resultados de set possiveis.
+      const cfg = formatOf({ format: value('ed-format') });
+      const invalid = parsed.find((games) => !setIsWon(games, cfg));
+      if (invalid) {
+        toast(`${invalid[0]}:${invalid[1]} não é um resultado de set possível neste formato.`, 'bad');
+        return;
+      }
+      if (cfg.setsToWin > 0) {
+        const won = [
+          parsed.filter((g) => g[0] > g[1]).length,
+          parsed.filter((g) => g[1] > g[0]).length,
+        ];
+        if (Math.max(...won) > cfg.setsToWin) {
+          toast(`Sets a mais para o formato escolhido (${cfg.label.toLowerCase()}).`, 'bad');
+          return;
+        }
+      }
+
       api.update((draft) => {
         const match = draft.matches.find((m) => m.id === ui.editingId);
         if (!match) return;
@@ -499,15 +533,17 @@ export default {
           .sets.map((s) => `${s.games[0]}:${s.games[1]}`)
           .join(', ');
 
+        const opponent = ensureOpponent(draft, value('ed-opponent'));
         Object.assign(match, {
-          opponent: value('ed-opponent'),
+          opponentId: opponent?.id || match.opponentId,
+          opponent: opponent?.name || value('ed-opponent'),
           competition: value('ed-competition'),
           date: value('ed-date'),
           time: value('ed-time'),
           surface: value('ed-surface'),
           venue: value('ed-venue'),
           format: value('ed-format'),
-          result: value('ed-result'),
+          ending: value('ed-ending'),
           used: form.querySelector('#ed-used').value,
           notes: form.querySelector('#ed-notes').value,
         });
@@ -522,11 +558,16 @@ export default {
           };
         }
 
+        // O resultado decorre sempre do marcador e do motivo de fim.
+        const liveAfter = derive(match);
+        match.result = resultFor(match.ending, liveAfter);
         draft.matches[draft.matches.indexOf(match)] = normalizeMatch(match);
         draft.matches.sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
       });
 
+      // Sair da edicao antes de notificar, para a vista ja desenhar a lista.
       setUi({ editingId: null });
+      api.render();
       api.toast('Encontro atualizado.');
     },
 
@@ -556,17 +597,35 @@ export default {
       const file = el.files?.[0];
       if (!file) return;
       try {
-        const data = JSON.parse(await file.text());
-        if (!isValidBackup(data)) throw new Error('inválido');
+        let data;
+        try {
+          data = JSON.parse(await file.text());
+        } catch {
+          toast('O ficheiro não é JSON válido.', 'bad');
+          return;
+        }
+
+        const check = validateBackup(data);
+        if (!check.ok) {
+          toast(`Cópia recusada: ${check.errors[0]}`, 'bad');
+          console.warn('Problemas na cópia:', check.errors);
+          return;
+        }
+
+        const lines = [
+          `${check.summary.matches} encontro(s)` +
+            (check.summary.demo ? `, dos quais ${check.summary.demo} de demonstração` : ''),
+          check.summary.exportedAt ? `exportada em ${check.summary.exportedAt.slice(0, 10)}` : '',
+          ...check.warnings,
+        ].filter(Boolean);
+
         const ok = await confirmDialog(
-          `Substituir todos os dados atuais por esta cópia (${data.matches.length} encontros)?`,
+          `Substituir todos os dados atuais por esta cópia? ${lines.join('. ')}.`,
           { confirmLabel: 'Substituir', danger: true },
         );
         if (!ok) return;
         replaceState(data);
         api.toast('Cópia restaurada.');
-      } catch {
-        toast('Ficheiro inválido.', 'bad');
       } finally {
         el.value = '';
       }

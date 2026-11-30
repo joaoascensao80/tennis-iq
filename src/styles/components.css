@@ -373,7 +373,7 @@ input[type="file"] {
   font-weight: 650;
   font-size: var(--text-base);
   min-width: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .rating-row__label svg {
   width: 18px;
@@ -1116,4 +1116,53 @@ details > summary {
   min-height: var(--tap);
   display: flex;
   align-items: center;
+}
+
+.plan__against > summary {
+  font-size: var(--text-sm);
+  color: var(--clay-600);
+  min-height: 32px;
+  padding: var(--space-1) 0;
+}
+.plan__against[open] > summary {
+  margin-bottom: var(--space-1);
+}
+
+.gamebox__serve {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.12);
+  font-size: var(--text-xs);
+  color: var(--text-on-dark);
+}
+.gamebox__serve svg {
+  width: 14px;
+  height: 14px;
+  color: var(--lime-300);
+}
+
+.list__body {
+  min-width: 0;
+}
+.list__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.list__sub .pill {
+  padding: 0 var(--space-2);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.list__title {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
