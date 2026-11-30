@@ -22,6 +22,7 @@ import {
 import { TACTIC_BY_ID } from '../../tactics/rules.js';
 import { card, kpi, lineChart, groupMeters, matchRow, empty, select, field, filterBar } from '../components.js';
 import { SURFACES } from '../../domain/model.js';
+import { analysisCard } from './analysis.js';
 import { ui, setUi } from '../uistate.js';
 
 const PERIODS = [
@@ -281,6 +282,7 @@ export default {
           body: groupMeters(groupBy(state.matches, (m) => m.competition || 'Por classificar')),
         }),
       )}
+      ${raw(analysisCard(matches))}
       ${raw(tacticsCard(matches))}
 
       ${raw(

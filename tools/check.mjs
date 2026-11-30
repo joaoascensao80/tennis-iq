@@ -51,6 +51,7 @@ import {
   competitiveIndicators,
   movingWinRate,
   firstSetSplit,
+  playStats,
 } from '../src/domain/stats.js';
 import { demoMatches } from '../src/domain/demo.js';
 
@@ -742,6 +743,126 @@ test('recuperação e gestão de vantagem são medidas em separado', () => {
   assert.equal(split.afterLosing.wins, 1);
   assert.equal(split.afterWinning.decided, 2);
   assert.equal(split.afterWinning.wins, 1);
+});
+
+/* --- Formatos e registo ao jogo ------------------------------------------ */
+
+test('o melhor de 5 sets precisa de três sets', () => {
+  const match = newMatch({ format: 'bo5' });
+  assert.equal(FORMATS.bo5.setsToWin, 3);
+  addManualSet(match, 6, 4);
+  addManualSet(match, 4, 6);
+  addManualSet(match, 6, 3);
+  assert.equal(derive(match).complete, false, 'dois sets não chegam');
+  addManualSet(match, 3, 6);
+  addManualSet(match, 6, 2);
+  const state = derive(match);
+  assert.equal(state.complete, true);
+  assert.equal(state.winner, ME);
+  assert.equal(state.sets.length, 5);
+});
+
+test('o registo ao jogo é o modo predefinido', () => {
+  const state = normalizeState({});
+  assert.equal(state.settings.scoringMode, 'games');
+  assert.equal(state.settings.trackServe, false, 'o detalhe de serviço é opcional');
+  assert.equal(state.settings.detailedPoints, false);
+});
+
+/* --- Analise de jogos ----------------------------------------------------- */
+
+test('o registo ao jogo conta serviços mantidos e breaks', () => {
+  const match = newMatch(); // eu sirvo primeiro
+  // Eu ganho o meu serviço, depois ganho o dele: um hold e um break.
+  addGame(match, ME);
+  addGame(match, ME);
+  // Ele ganha o meu serviço e depois o dele: um break dele e um hold dele.
+  addGame(match, OPP);
+  addGame(match, OPP);
+
+  const a = derive(match).analysis;
+  assert.deepEqual(a.serviceGames, [2, 2], 'dois jogos servidos por cada lado');
+  assert.deepEqual(a.holds, [1, 1]);
+  assert.deepEqual(a.breaks, [1, 1]);
+  assert.deepEqual(a.gamesWon, [2, 2]);
+});
+
+test('quem serve primeiro muda a leitura dos breaks', () => {
+  const mine = newMatch();
+  addGame(mine, OPP); // perdi o meu serviço
+  assert.deepEqual(derive(mine).analysis.breaks, [0, 1]);
+
+  const theirs = createMatch(context, { firstServer: OPP });
+  addGame(theirs, OPP); // ele segurou o dele
+  assert.deepEqual(derive(theirs).analysis.breaks, [0, 0]);
+  assert.deepEqual(derive(theirs).analysis.holds, [0, 1]);
+});
+
+test('a análise agrega jogos sem precisar de pontos', () => {
+  const build = (id, winnerSide) => {
+    const match = newMatch();
+    match.id = id;
+    for (let i = 0; i < 4; i += 1) addGame(match, i % 2 === 0 ? ME : winnerSide);
+    match.result = 'V';
+    return match;
+  };
+  const stats = playStats([build('g1', ME), build('g2', OPP)]);
+  assert.equal(stats.hasGames, true);
+  assert.equal(stats.hasPoints, false, 'sem registo ponto a ponto');
+  assert.equal(stats.matchesWithGames, 2);
+  assert.equal(stats.me.serviceGames + stats.opponent.serviceGames, stats.totalGames);
+  assert.equal(stats.me.holds + stats.opponent.breaks, stats.me.serviceGames);
+});
+
+test('um encontro só com marcador final não entra na análise de jogos', () => {
+  const match = normalizeMatch({
+    ...context,
+    id: 'seedonly',
+    result: 'V',
+    score: { seed: [{ games: [6, 4] }, { games: [6, 2] }], log: [] },
+  });
+  const stats = playStats([match]);
+  assert.equal(stats.hasGames, false, 'não se sabe quem servia');
+  assert.equal(stats.totalGames, 0);
+});
+
+test('a demonstração traz encontros registados jogo a jogo e coerentes', () => {
+  const demo = demoMatches();
+  const logged = demo.filter((m) => m.score.log.length);
+  assert.ok(logged.length >= 6, 'há encontros com registo ao jogo');
+  for (const match of logged) {
+    const state = derive(match);
+    assert.equal(state.complete, true, `${match.id} devia estar concluído`);
+    assert.equal(state.winner === ME ? 'V' : 'D', match.result, `${match.id} com resultado incoerente`);
+  }
+  const stats = playStats(demo);
+  assert.ok(stats.me.holdRate >= 55, `taxa de serviço mantido irrealista: ${stats.me.holdRate}%`);
+  assert.ok(stats.opponent.holdRate >= 50, `taxa do adversário irrealista: ${stats.opponent.holdRate}%`);
+});
+
+/* --- Pontos, quando o registo detalhado esta ligado ----------------------- */
+
+test('o registo ponto a ponto continua a produzir análise de pontos', () => {
+  const match = newMatch();
+  // Eu sirvo: ganho quatro pontos com o primeiro serviço dentro.
+  for (let i = 0; i < 4; i += 1) addPoint(match, ME, i === 0 ? 'ace' : 'winner', 1);
+  // Ele serve: ganho o jogo com erros dele.
+  for (let i = 0; i < 4; i += 1) addPoint(match, ME, 'unforced', 2);
+
+  const a = derive(match).analysis;
+  assert.equal(a.aces[ME], 1);
+  assert.equal(a.winners[ME], 3);
+  assert.equal(a.unforced[OPP], 4, 'o erro não forçado credita quem o cometeu');
+  assert.equal(a.firstIn[ME], 4, 'quatro pontos servidos por mim com o primeiro dentro');
+  assert.equal(a.serveTracked[OPP], 4, 'os pontos ao serviço dele contam para ele');
+  assert.equal(a.holds[ME], 1);
+  assert.equal(a.breaks[ME], 1);
+
+  const stats = playStats([match]);
+  assert.equal(stats.hasPoints, true);
+  assert.equal(stats.hasTags, true);
+  assert.equal(stats.me.firstServe.inRate, 100);
+  assert.equal(stats.me.secondServe.played, 0);
 });
 
 /* --- Documentacao --------------------------------------------------------- */

@@ -39,7 +39,7 @@ npm run check
 
 Corre as verificações do marcador, da migração de dados, do motor tático e das
 estatísticas. Não precisa de navegador. Deve terminar com
-`55 verificações passaram.`
+`63 verificações passaram.`
 
 ### Experimentar com dados
 

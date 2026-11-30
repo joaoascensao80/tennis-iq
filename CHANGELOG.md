@@ -5,6 +5,38 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.2.0] — 2026-11-30
+
+O registo em competição passa a ser ao jogo, não ao ponto, e a análise
+acompanha essa escolha.
+
+### Alterado
+
+- **Registo ao jogo é o modo predefinido.** Um toque por jogo. O marcador em
+  destaque mostra o set em curso em vez do marcador do jogo, e avisa quando
+  alguém está a servir para o set ou para o encontro.
+- O registo ponto a ponto passa a modo opcional, com as etiquetas por ponto e
+  o registo de 1.º/2.º serviço desligados por omissão.
+- Os dados de demonstração passam a ser registados jogo a jogo, com os
+  serviços mantidos distribuídos de forma plausível.
+
+### Adicionado
+
+- **Melhor de 5 sets.** Formatos disponíveis: 1 set, melhor de 3, melhor de 3
+  com super tie-break, melhor de 5, pro set de 8 jogos e treino.
+- **Análise de jogos**, no painel de desempenho e no detalhe de cada
+  encontro: serviços mantidos, breaks conseguidos, breaks sofridos e jogos
+  ganhos, tudo derivado do registo ao jogo, sem precisar de pontos.
+- **Análise de pontos** para quem usar o registo ponto a ponto: pontos ao
+  serviço e na resposta, percentagem de 1.º serviço, pontos ganhos em cada
+  serviço, winners, erros forçados e não forçados, aces e duplas faltas.
+- Registo opcional de 1.º ou 2.º serviço: um toque apenas quando o primeiro
+  serviço falha.
+
+As verificações automáticas passaram de 55 para 63.
+
+---
+
 ## [2.1.0] — 2026-11-30
 
 Resposta ponto por ponto à auditoria do protótipo *Tennis IQ Tactical

@@ -1166,3 +1166,57 @@ details > summary {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.serve-toggle {
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-3);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+.serve-toggle__label {
+  font-size: var(--text-xs);
+  font-weight: 650;
+  color: var(--text-muted);
+}
+
+/* Barra comparativa: os meus números à esquerda, os dele à direita. */
+.versus + .versus {
+  margin-top: var(--space-3);
+}
+.versus__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+}
+.versus__head span {
+  color: var(--text-muted);
+}
+.versus__head b {
+  font-variant-numeric: tabular-nums;
+  min-width: 2ch;
+}
+.versus__head b:first-child {
+  color: var(--green-600);
+}
+.versus__head b:last-child {
+  color: var(--clay-600);
+  text-align: right;
+}
+.versus__track {
+  height: 8px;
+  margin-top: var(--space-1);
+  border-radius: var(--radius-pill);
+  background: var(--clay-200);
+  overflow: hidden;
+}
+.versus__mine {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--green-600), var(--lime-500));
+}

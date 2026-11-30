@@ -135,6 +135,7 @@ Um único objeto, persistido em `localStorage` sob a chave `tennisiq.state.v2`:
   own: { fh: 'Alta', slice: 'Média', ... },
   competitions: [ { name, archived } ],
   settings: { theme, scoringMode, detailedPoints, trackServe, playerName },
+  //            scoringMode: 'games' (predefinido) | 'points'
 }
 ```
 
@@ -182,7 +183,25 @@ que um set pode realmente ter (6:0 a 6:4, 7:5, 7:6; e os equivalentes
 deslocados no pro set). Resultados como 7:0 ou 8:3 são recusados na introdução
 manual e na edição.
 
-### 4.3 O marcador é um registo de eventos
+### 4.3 Registo ao jogo e registo ao ponto
+
+O modo predefinido é **jogo a jogo**: um toque por jogo, que é o que se
+consegue fazer em competição. Desse registo deriva-se tudo o que importa sem
+pontos — quem servia cada jogo, serviços mantidos, breaks conseguidos e
+sofridos, tie-breaks e sets.
+
+O registo **ponto a ponto** é opcional e acrescenta o marcador do jogo em
+curso (0/15/30/40, iguais, vantagem), break, set e match points, e a análise
+de pontos. Com ele, dois registos adicionais ficam disponíveis: a etiqueta do
+ponto (winner, erro forçado, erro não forçado, ace, dupla falta) e o serviço
+em que o ponto foi jogado (1.º ou 2.º), ambos desligados por omissão.
+
+`derive().analysis` traz as duas camadas no mesmo objeto. As contagens de
+jogos (`serviceGames`, `holds`, `breaks`, `gamesWon`) existem sempre; as de
+pontos ficam a zero quando não há pontos registados, e os painéis verificam
+`hasGames` / `hasPoints` antes de mostrar cada secção.
+
+### 4.4 O marcador é um registo de eventos
 
 `score` não guarda o marcador: guarda como se lá chegou.
 
@@ -207,7 +226,7 @@ consequências:
 O custo é recalcular a cada interação. Para um encontro de ténis — algumas
 centenas de eventos — é irrelevante.
 
-### 4.4 Normalização e migração
+### 4.5 Normalização e migração
 
 `normalizeState()` e `normalizeMatch()` correm sempre que o estado é carregado
 ou restaurado. Preenchem campos em falta e convertem o formato da versão 1.1:
@@ -302,7 +321,7 @@ Ao publicar uma versão nova é preciso alterar a constante `CACHE` em `sw.js`.
 
 ## 8. Verificação
 
-`npm run check` corre `tools/check.mjs`: 55 verificações sobre
+`npm run check` corre `tools/check.mjs`: 63 verificações sobre
 
 - **marcador** — jogos, vantagens, tie-breaks, super tie-break, desfazer,
   serviço, break, set e match points, formatos;

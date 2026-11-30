@@ -15,7 +15,7 @@ import { isOnlineMode, syncStatus, logout, hasSession } from '../../core/sync.js
 import { card, ratingRow, field, select, advice } from '../components.js';
 import { competitionList, openCompetitionDialog, openRenameDialog, toggleCompetition } from './competitions.js';
 
-const APP_VERSION = '2.1.0';
+const APP_VERSION = '2.2.0';
 
 function ownProfileCard(state) {
   return card({
@@ -61,13 +61,28 @@ function preferencesCard(state) {
           control: select({
             id: 'set-scoring',
             options: [
-              { value: 'points', label: 'Ponto a ponto (0, 15, 30, 40)' },
               { value: 'games', label: 'Jogo a jogo' },
+              { value: 'points', label: 'Ponto a ponto (0, 15, 30, 40)' },
             ],
             value: s.scoringMode,
             action: 'settings:scoring',
           }),
-          hint: 'O registo ponto a ponto permite break points, tie-breaks e estatísticas de pontos.',
+          hint: 'Jogo a jogo basta para contar serviços mantidos, breaks e tie-breaks. O registo ponto a ponto acrescenta o marcador do jogo em curso e estatísticas de pontos, à custa de um toque por ponto.',
+        }),
+      )}
+      ${raw(
+        field({
+          label: 'Registo do serviço',
+          control: select({
+            id: 'set-serve',
+            options: [
+              { value: 'on', label: 'Ligado (1.º / 2.º serviço)' },
+              { value: 'off', label: 'Desligado' },
+            ],
+            value: s.trackServe ? 'on' : 'off',
+            action: 'settings:trackServe',
+          }),
+          hint: 'Um toque apenas quando o primeiro serviço falha. Desbloqueia a percentagem de primeiro serviço e os pontos ganhos em cada um.',
         }),
       )}
       ${raw(
@@ -222,6 +237,11 @@ export default {
     'settings:scoring': (el, event, api) => {
       api.update((draft) => {
         draft.settings.scoringMode = el.value;
+      });
+    },
+    'settings:trackServe': (el, event, api) => {
+      api.update((draft) => {
+        draft.settings.trackServe = el.value === 'on';
       });
     },
     'settings:detailed': (el, event, api) => {

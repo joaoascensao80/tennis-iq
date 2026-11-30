@@ -6,7 +6,7 @@
  */
 
 import { RESULTS, nameKey, OPPONENT_TRAITS } from './model.js';
-import { derive, compactScore, ME } from './scoring.js';
+import { derive, compactScore, ME, OPP } from './scoring.js';
 
 /** Vitorias, derrotas e taxa de vitoria de um conjunto de encontros. */
 export function record(matches) {
@@ -163,6 +163,130 @@ export function firstSetSplit(matches) {
   return {
     afterLosing: { ...record(afterLosing), matches: afterLosing },
     afterWinning: { ...record(afterWinning), matches: afterWinning },
+  };
+}
+
+/**
+ * Análise do jogo disputado.
+ *
+ * O registo normal é ao jogo, por isso a leitura principal é de jogos:
+ * serviços mantidos, breaks conseguidos e sofridos. Isto deriva apenas de
+ * quem servia cada jogo e de quem o ganhou — não precisa de pontos.
+ *
+ * A secção de pontos só existe para os encontros registados ponto a ponto,
+ * que é um modo opcional. As percentagens vêm sempre com os números
+ * absolutos ao lado: uma percentagem sem amostra engana mais do que informa.
+ */
+export function playStats(matches) {
+  const zero = () => [0, 0];
+  const total = {
+    matches: 0,
+    withGames: 0,
+    withPoints: 0,
+    serviceGames: zero(),
+    holds: zero(),
+    breaks: zero(),
+    gamesWon: zero(),
+    points: zero(),
+    winners: zero(),
+    unforced: zero(),
+    forced: zero(),
+    aces: zero(),
+    doubles: zero(),
+    servePlayed: zero(),
+    serveWon: zero(),
+    serveTracked: zero(),
+    firstIn: zero(),
+    firstWon: zero(),
+    secondWon: zero(),
+    tagged: 0,
+  };
+
+  for (const match of matches) {
+    const state = derive(match);
+    const a = state.analysis;
+    total.matches += 1;
+
+    const playedGames = a.serviceGames[0] + a.serviceGames[1];
+    if (playedGames > 0) total.withGames += 1;
+    if (state.pointsWon[0] || state.pointsWon[1]) total.withPoints += 1;
+    total.tagged += a.tagged;
+
+    for (let side = 0; side < 2; side += 1) {
+      total.points[side] += state.pointsWon[side];
+      for (const key of [
+        'serviceGames', 'holds', 'breaks', 'gamesWon',
+        'winners', 'unforced', 'forced', 'aces', 'doubles',
+        'servePlayed', 'serveWon', 'serveTracked', 'firstIn', 'firstWon', 'secondWon',
+      ]) {
+        total[key][side] += a[key][side];
+      }
+    }
+  }
+
+  const rate = (part, whole) => (whole > 0 ? Math.round((part / whole) * 100) : null);
+  const secondPlayed = (side) => total.serveTracked[side] - total.firstIn[side];
+
+  const perSide = (side) => ({
+    // Jogos
+    gamesWon: total.gamesWon[side],
+    serviceGames: total.serviceGames[side],
+    holds: total.holds[side],
+    holdRate: rate(total.holds[side], total.serviceGames[side]),
+    breaks: total.breaks[side],
+    // Oportunidades de break são os jogos de serviço do outro lado.
+    breakChances: total.serviceGames[1 - side],
+    breakRate: rate(total.breaks[side], total.serviceGames[1 - side]),
+    // Pontos (só com registo ponto a ponto)
+    points: total.points[side],
+    winners: total.winners[side],
+    unforced: total.unforced[side],
+    forced: total.forced[side],
+    aces: total.aces[side],
+    doubles: total.doubles[side],
+    ratio: total.unforced[side] > 0 ? total.winners[side] / total.unforced[side] : null,
+    servePoints: {
+      played: total.servePlayed[side],
+      won: total.serveWon[side],
+      rate: rate(total.serveWon[side], total.servePlayed[side]),
+    },
+    firstServe: {
+      tracked: total.serveTracked[side],
+      in: total.firstIn[side],
+      inRate: rate(total.firstIn[side], total.serveTracked[side]),
+      won: total.firstWon[side],
+      wonRate: rate(total.firstWon[side], total.firstIn[side]),
+    },
+    secondServe: {
+      played: secondPlayed(side),
+      won: total.secondWon[side],
+      wonRate: rate(total.secondWon[side], secondPlayed(side)),
+    },
+  });
+
+  const totalGames = total.gamesWon[0] + total.gamesWon[1];
+  const totalPoints = total.points[0] + total.points[1];
+
+  return {
+    matches: total.matches,
+    hasGames: total.withGames > 0,
+    hasPoints: total.withPoints > 0,
+    hasTags: total.tagged > 0,
+    hasServeDetail: total.serveTracked[ME] > 0 || total.serveTracked[OPP] > 0,
+    matchesWithGames: total.withGames,
+    matchesWithPoints: total.withPoints,
+    tagged: total.tagged,
+    totalGames,
+    totalPoints,
+    gameRate: rate(total.gamesWon[ME], totalGames),
+    pointRate: rate(total.points[ME], totalPoints),
+    me: perSide(ME),
+    opponent: perSide(OPP),
+    returnPoints: {
+      played: total.servePlayed[OPP],
+      won: total.servePlayed[OPP] - total.serveWon[OPP],
+      rate: rate(total.servePlayed[OPP] - total.serveWon[OPP], total.servePlayed[OPP]),
+    },
   };
 }
 

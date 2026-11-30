@@ -11,8 +11,11 @@
  *  - a cronologia do encontro sai de graca da reproducao.
  *
  * Eventos suportados:
- *   { k: 'p',  s: 0|1, g?: string }  ponto ganho pelo lado s (g = etiqueta)
- *   { k: 'g',  s: 0|1 }              jogo inteiro (modo de registo ao jogo)
+ *   { k: 'g',  s: 0|1 }              jogo ganho pelo lado s (registo ao jogo,
+ *                                    que é o modo predefinido)
+ *   { k: 'p',  s: 0|1, g?, sv? }     ponto ganho pelo lado s, no registo ponto
+ *                                    a ponto. `g` é a etiqueta (winner, erro,
+ *                                    ace…) e `sv` o serviço em que foi jogado
  *   { k: 'm',  a: n, b: n, tb?: [] } set introduzido manualmente
  *   { k: 'srv', s: 0|1 }             correcao de quem serve a seguir
  *
@@ -102,9 +105,40 @@ export function derive(match) {
   const sets = [];
   const history = [];
   const pointsWon = [0, 0];
-  const tags = {};
-  let breakPointsWon = [0, 0];
-  let breakPointsFaced = [0, 0];
+
+  // Analise do encontro. Os indices sao sempre [eu, adversario].
+  const pair = () => [0, 0];
+  const analysis = {
+    // --- Jogos. Derivam-se do registo ao jogo, sem precisar de pontos. ---
+    /** Jogos servidos por cada lado (exclui tie-breaks). */
+    serviceGames: pair(),
+    /** Jogos de serviço ganhos. */
+    holds: pair(),
+    /** Jogos ganhos à resposta: breaks conseguidos. */
+    breaks: pair(),
+    /** Jogos ganhos no total, incluindo tie-breaks. */
+    gamesWon: pair(),
+
+    // --- Pontos. Só existem com registo ponto a ponto. ---
+    // Como terminaram os pontos. Um winner credita quem ganhou o ponto;
+    // um erro credita quem o cometeu, que é quem perdeu o ponto.
+    winners: pair(),
+    unforced: pair(),
+    forced: pair(),
+    aces: pair(),
+    doubles: pair(),
+    tagged: 0,
+    // Pontos ao serviço e na resposta, por lado.
+    servePlayed: pair(),
+    serveWon: pair(),
+    // Primeiro serviço: `total` são os pontos servidos por esse lado com
+    // informação de serviço registada; `first` os que foram jogados com o
+    // primeiro serviço dentro.
+    serveTracked: pair(),
+    firstIn: pair(),
+    firstWon: pair(),
+    secondWon: pair(),
+  };
 
   for (const seeded of score.seed || []) {
     sets.push({
@@ -151,10 +185,10 @@ export function derive(match) {
 
   const winGame = (side) => {
     const server = serverNow();
-    if (server !== side) {
-      breakPointsWon[side] += 1;
-      breakPointsFaced[server] += 1;
-    }
+    analysis.serviceGames[server] += 1;
+    analysis.gamesWon[side] += 1;
+    if (server === side) analysis.holds[server] += 1;
+    else analysis.breaks[side] += 1;
     current.games[side] += 1;
     gamesPlayed += 1;
     points = [0, 0];
@@ -195,8 +229,33 @@ export function derive(match) {
 
     if (event.k === 'p') {
       const side = event.s === OPP ? OPP : ME;
+      const loser = 1 - side;
+      const server = serverNow();
       pointsWon[side] += 1;
-      if (event.g) tags[event.g] = (tags[event.g] || 0) + 1;
+
+      analysis.servePlayed[server] += 1;
+      if (server === side) analysis.serveWon[server] += 1;
+
+      // `sv` só existe quando o jogador registou o serviço: 1 ou 2.
+      if (event.sv === 1 || event.sv === 2) {
+        analysis.serveTracked[server] += 1;
+        if (event.sv === 1) {
+          analysis.firstIn[server] += 1;
+          if (server === side) analysis.firstWon[server] += 1;
+        } else if (server === side) {
+          analysis.secondWon[server] += 1;
+        }
+      }
+
+      if (event.g) {
+        analysis.tagged += 1;
+        if (event.g === 'winner') analysis.winners[side] += 1;
+        else if (event.g === 'unforced') analysis.unforced[loser] += 1;
+        else if (event.g === 'forced') analysis.forced[loser] += 1;
+        else if (event.g === 'ace') analysis.aces[side] += 1;
+        else if (event.g === 'double') analysis.doubles[loser] += 1;
+      }
+
       serverOverride = null;
 
       if (tiebreak) {
@@ -237,9 +296,7 @@ export function derive(match) {
     gamesPlayed,
     history,
     pointsWon,
-    tags,
-    breakPointsWon,
-    breakPointsFaced,
+    analysis,
     canUndo: (score.log || []).length > 0,
   };
 }
@@ -248,11 +305,22 @@ export function derive(match) {
    Mutacoes
    ------------------------------------------------------------------------- */
 
-/** Acrescenta um ponto. Devolve `true` se o evento foi aceite. */
-export function addPoint(match, side, tag) {
+/**
+ * Acrescenta um ponto.
+ *
+ * @param {object} match
+ * @param {0|1} side quem ganhou o ponto
+ * @param {string} [tag] como terminou: winner, unforced, forced, ace, double
+ * @param {1|2} [serve] se o ponto foi jogado com primeiro ou segundo serviço
+ * @returns {boolean} `true` se o evento foi aceite
+ */
+export function addPoint(match, side, tag, serve) {
   const state = derive(match);
   if (state.complete) return false;
-  match.score.log.push(tag ? { k: 'p', s: side, g: tag } : { k: 'p', s: side });
+  const event = { k: 'p', s: side };
+  if (tag) event.g = tag;
+  if (serve === 1 || serve === 2) event.sv = serve;
+  match.score.log.push(event);
   return true;
 }
 
@@ -359,6 +427,35 @@ export function pressure(state, playerName = 'Tu', opponentName = 'Adversário')
     }
   }
   return out;
+}
+
+/**
+ * Situacao do jogo em curso, ao nivel do jogo.
+ *
+ * Com registo ao jogo nao ha pontos, por isso break point e set point nao se
+ * aplicam. O que se pode dizer — e importa dizer — e quando alguem esta a
+ * servir para o set ou para o encontro.
+ */
+export function gameSituation(state, playerName = 'Tu', opponentName = 'Adversário') {
+  if (state.complete || !state.current) return '';
+  if (state.tiebreak) return `Tie-break até ${state.tiebreakTarget}`;
+
+  const names = [playerName, opponentName];
+  const server = state.server;
+  if (server === null) return '';
+
+  const games = [...state.current.games];
+  games[server] += 1;
+  if (!setIsWon(games, state.cfg)) {
+    const [a, b] = state.current.games;
+    if (a === state.cfg.tiebreakAt && b === state.cfg.tiebreakAt) return 'Tie-break a seguir';
+    return '';
+  }
+
+  const setsAfter = [...state.setsWon];
+  setsAfter[server] += 1;
+  const closesMatch = state.cfg.setsToWin > 0 && setsAfter[server] >= state.cfg.setsToWin;
+  return `${names[server]} serve para ${closesMatch ? 'o encontro' : 'o set'}`;
 }
 
 /** Marcador em texto: "6:4 · 3:2" (com tie-breaks em expoente). */

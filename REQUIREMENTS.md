@@ -104,9 +104,10 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | # | Requisito | Estado |
 | --- | --- | --- |
 | RF-30 | Criar um encontro com competição (obrigatória), adversário, data, hora, piso, condições e formato. | ✅ |
-| RF-31 | Suportar os formatos: melhor de 3, melhor de 3 com super tie-break, 1 set, pro set de 8 jogos, treino. | ✅ |
-| RF-32 | Registar o marcador ponto a ponto, com 0/15/30/40, iguais e vantagem. **(M)** | ✅ |
-| RF-33 | Registar o marcador jogo a jogo, como alternativa configurável. | ✅ |
+| RF-31 | Suportar os formatos: 1 set, melhor de 3, melhor de 3 com super tie-break, melhor de 5, pro set de 8 jogos e treino. | ✅ |
+| RF-32 | Registar o marcador **jogo a jogo**. É o modo predefinido e o único necessário. | ✅ |
+| RF-33 | Registar ponto a ponto com 0/15/30/40, iguais e vantagem, como modo opcional. **(M)** | ✅ |
+| RF-33b | No registo ao jogo, mostrar o set em curso em destaque e avisar quem serve para o set ou para o encontro. | ✅ |
 | RF-34 | Gerir tie-break a 7 e super tie-break a 10 no set decisivo. | ✅ |
 | RF-35 | Indicar quem serve e alternar o serviço automaticamente. **(N)** | ✅ |
 | RF-36 | Anunciar break point, set point e match point. **(N)** | ✅ |
@@ -118,7 +119,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-42 | Cancelar um encontro em curso, com confirmação. | ✅ |
 | RF-43 | Terminar o encontro; se o formato não estiver concluído, pedir o resultado. | ✅ |
 | RF-44 | Registar notas e a estratégia efetivamente utilizada. | ✅ |
-| RF-45 | Classificar cada ponto (winner, erro forçado, erro não forçado, ace, dupla falta), opcionalmente. **(N)** | ◐ — etiquetas registadas; sem painel de análise dedicado |
+| RF-45 | Classificar cada ponto (winner, erro forçado, erro não forçado, ace, dupla falta) e registar 1.º/2.º serviço, no modo ponto a ponto. **(N)** | ✅ |
 | RF-46 | Registar como terminou o encontro: fim normal, desistência de qualquer dos jogadores, falta de comparência ou interrupção. | ✅ |
 | RF-47 | O marcador, a estratégia atual, o próximo servidor, a evolução e a revisão tática no mesmo ecrã. | ✅ |
 
@@ -157,6 +158,8 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-73 | Desempenho por piso, por estilo de adversário, por condições, por horário e por competição. | ✅ |
 | RF-74 | Padrões detetados automaticamente, apenas quando há dados que os sustentem. **(M)** | ✅ |
 | RF-75 | Eficácia histórica de cada tática. **(N)** | ✅ |
+| RF-75b | Análise de jogos: serviços mantidos, breaks conseguidos e sofridos, derivados do registo ao jogo. | ✅ |
+| RF-75c | Análise de pontos (pontos ao serviço e na resposta, 1.º/2.º serviço, winners e erros), quando existir registo ponto a ponto. | ✅ |
 | RF-76 | Filtrar todos os indicadores por competição, piso e período, de forma global à vista. | ✅ |
 | RF-77 | Média móvel da taxa de vitória sobreposta à série acumulada. | ✅ |
 | RF-78 | Recuperação após perder o primeiro set e gestão da vantagem depois de o ganhar, medidas em separado. | ✅ |
@@ -191,8 +194,8 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | --- | --- | --- |
 | RF-100 | Avaliar onze competências próprias em três níveis. | ✅ |
 | RF-101 | O perfil próprio condiciona a exequibilidade das táticas. | ✅ |
-| RF-102 | Escolher entre registo ponto a ponto e jogo a jogo. **(N)** | ✅ |
-| RF-103 | Ligar ou desligar as etiquetas por ponto. **(N)** | ✅ |
+| RF-102 | Escolher entre registo jogo a jogo (predefinido) e ponto a ponto. **(N)** | ✅ |
+| RF-103 | Ligar ou desligar as etiquetas por ponto e o registo de 1.º/2.º serviço. **(N)** | ✅ |
 | RF-104 | Escolher o tema: automático, claro ou escuro. **(N)** | ✅ |
 | RF-105 | Definir o nome a mostrar no marcador. **(N)** | ✅ |
 | RF-106 | Carregar uma temporada de demonstração sem tocar nos dados reais, com os encontros fictícios marcados e removíveis sozinhos. | ✅ |
@@ -233,7 +236,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | --- | --- |
 | RN-01 | Os únicos resultados de set possíveis são 6:0 a 6:4, 7:5 e 7:6 (8:0 a 8:6, 9:7 e 9:8 no pro set). Resultados como 7:0 ou 8:3 são recusados. |
 | RN-02 | O tie-break joga-se a 7 pontos com dois de diferença; o super tie-break do set decisivo, a 10. |
-| RN-03 | O serviço alterna a cada jogo; no tie-break, um ponto e depois de dois em dois. |
+| RN-03 | O serviço alterna a cada jogo; no tie-break, um ponto e depois de dois em dois. Um jogo ganho por quem recebe é um break; por quem serve, um serviço mantido. |
 | RN-04 | Só existe um encontro em curso de cada vez. |
 | RN-05 | Um encontro só entra no histórico quando é terminado. |
 | RN-06 | A competição é obrigatória; nomes únicos ignorando maiúsculas, acentos e espaços. |
@@ -297,7 +300,7 @@ Derivados dos mockups em `docs/mockups/`.
 
 | Ponto | Estado | Nota |
 | --- | --- | --- |
-| Análise dos pontos etiquetados (RF-45) | Parcial | As etiquetas são guardadas e exportadas, mas não há painel que calcule percentagem de primeiro serviço ou rácio winner/erro. |
+| Painel de análise | Feito | Serviços mantidos e breaks a partir do registo ao jogo; pontos, 1.º/2.º serviço e winners/erros quando o registo ponto a ponto estiver ligado. |
 | Eficácia tática cruzada com piso (RF-65) | Por fazer | A memória cruza tática e adversário. Cruzar com piso exige mais volume de encontros para ter significado. |
 | Renovação automática da sessão online (RF-116) | Por fazer | Recarregar a página obriga a autenticar de novo. |
 | Resolução assistida de conflitos de sincronização (RF-117) | Por fazer | Em conflito, a aplicação bloqueia e pede exportação manual. |

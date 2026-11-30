@@ -26,6 +26,8 @@ export const ui = {
   showExcluded: false,
   /** Encontro: etiqueta pendente para o próximo ponto */
   pendingTag: null,
+  /** Encontro: o próximo ponto é jogado com 1.º ou 2.º serviço */
+  pendingServe: 1,
 };
 
 export function setUi(patch) {

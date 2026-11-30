@@ -23,6 +23,7 @@ import {
 import {
   derive,
   gameLabel,
+  gameSituation,
   pressure,
   addPoint,
   addGame,
@@ -164,22 +165,43 @@ function scoreboard(state, live) {
 
 function gameBox(state, live) {
   const match = state.active;
-  const label = gameLabel(live, state.settings.playerName || 'Tu', match.opponent);
-  const moments = pressure(live, state.settings.playerName || 'Tu', match.opponent);
+  const me = state.settings.playerName || 'Tu';
+  const pointsMode = state.settings.scoringMode === 'points';
   const setNumber = live.sets.length + 1;
-  const caption = live.complete
-    ? 'Encontro concluído'
-    : live.tiebreak
-      ? `Tie-break (Set ${setNumber})`
-      : `Jogo atual (Set ${setNumber})`;
+
+  // Com registo ao jogo não existe marcador de pontos: o número grande passa
+  // a ser o set em curso, que é o que o jogador está a acompanhar.
+  let caption;
+  let big;
+  let note;
+
+  if (live.complete) {
+    caption = 'Encontro concluído';
+    big = live.setsWon.map(String);
+    note = 'Sets ganhos';
+  } else if (pointsMode) {
+    const label = gameLabel(live, me, match.opponent);
+    const moments = pressure(live, me, match.opponent);
+    caption = live.tiebreak ? `Tie-break (Set ${setNumber})` : `Jogo atual (Set ${setNumber})`;
+    big = [label.me, label.opp];
+    note = moments.map((m) => m.text).join(' · ') || label.note;
+  } else if (live.tiebreak) {
+    caption = `Tie-break (Set ${setNumber})`;
+    big = live.tiebreak.map(String);
+    note = `Até ${live.tiebreakTarget} pontos`;
+  } else {
+    caption = `Set ${setNumber}`;
+    big = live.current.games.map(String);
+    note = gameSituation(live, me, match.opponent);
+  }
 
   return html`
     <div class="gamebox">
       <div class="gamebox__label">${caption}</div>
       <div class="gamebox__score">
-        <span class="me">${label.me}</span><span class="sep">–</span><span>${label.opp}</span>
+        <span class="me">${big[0]}</span><span class="sep">–</span><span>${big[1]}</span>
       </div>
-      <div class="gamebox__state">${moments.map((m) => m.text).join(' · ') || label.note}</div>
+      <div class="gamebox__state">${note}</div>
       ${live.complete
         ? ''
         : raw(
@@ -212,9 +234,27 @@ function liveMatch(state) {
   const pointsMode = state.settings.scoringMode === 'points';
   const detailed = state.settings.detailedPoints && pointsMode;
 
+  const trackServe = state.settings.trackServe && pointsMode;
+  const serverName = live.server === ME ? state.settings.playerName || 'Tu' : match.opponent;
+
   const actionButtons = live.complete
     ? ''
     : html`
+        ${trackServe
+          ? raw(
+              `<div class="serve-toggle">` +
+                `<span class="serve-toggle__label">Serviço de ${esc(serverName)}</span>` +
+                `<div class="segmented" role="group" aria-label="Primeiro ou segundo serviço">` +
+                [1, 2]
+                  .map(
+                    (n) =>
+                      `<button type="button" class="segmented__btn" data-action="match:serve" data-value="${n}" ` +
+                      `aria-pressed="${ui.pendingServe === n}">${n}.º serviço</button>`,
+                  )
+                  .join('') +
+                `</div></div>`,
+            )
+          : ''}
         <div class="point-buttons">
           <button class="btn" data-action="match:score" data-side="0">
             ${raw(icon('plus'))} ${pointsMode ? 'Ponto meu' : 'Jogo meu'}
@@ -514,12 +554,19 @@ export default {
       const side = Number(el.dataset.side);
       const state = api.state;
       const tag = state.settings.detailedPoints ? ui.pendingTag : null;
+      const serve = state.settings.trackServe ? ui.pendingServe : undefined;
       api.update((draft) => {
         if (!draft.active) return;
-        if (draft.settings.scoringMode === 'points') addPoint(draft.active, side, tag || undefined);
+        if (draft.settings.scoringMode === 'points') addPoint(draft.active, side, tag || undefined, serve);
         else addGame(draft.active, side);
       });
-      setUi({ pendingTag: null });
+      // Cada ponto novo começa outra vez no primeiro serviço.
+      setUi({ pendingTag: null, pendingServe: 1 });
+      api.render();
+    },
+
+    'match:serve': (el, event, api) => {
+      setUi({ pendingServe: Number(el.dataset.value) === 2 ? 2 : 1 });
       api.render();
     },
 

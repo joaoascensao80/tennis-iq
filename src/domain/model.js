@@ -33,6 +33,15 @@ export const FORMATS = {
     tiebreakTo: 7,
     finalSet: 'super',
   },
+  bo5: {
+    id: 'bo5',
+    label: 'Melhor de 5 sets',
+    setsToWin: 3,
+    gamesPerSet: 6,
+    tiebreakAt: 6,
+    tiebreakTo: 7,
+    finalSet: 'tiebreak',
+  },
   set1: {
     id: 'set1',
     label: '1 set',
@@ -215,9 +224,9 @@ export function emptyState() {
     competitions: DEFAULT_COMPETITIONS.map((name) => ({ name, archived: false })),
     settings: {
       theme: 'auto',
-      scoringMode: 'points',
+      scoringMode: 'games',
       detailedPoints: false,
-      trackServe: true,
+      trackServe: false,
       playerName: 'Tu',
     },
   };

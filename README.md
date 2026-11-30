@@ -6,7 +6,7 @@ Aplicação pessoal para ténis amador de competição: avaliar o adversário no
 aquecimento, obter um plano de jogo concreto, registar o encontro ponto a
 ponto e aprender, encontro a encontro, o que funciona contra quem.
 
-Versão 2.1.0 · aplicação web estática · sem dependências · português de Portugal.
+Versão 2.2.0 · aplicação web estática · sem dependências · português de Portugal.
 
 ---
 
@@ -18,19 +18,23 @@ três prioridades táticas, cada uma com indicações de execução, um teste pa
 os primeiros jogos e as suas contraindicações — quando *não* a usar. Cada
 recomendação diz porque foi escolhida.
 
-**Durante o encontro.** Num só ecrã: marcador ponto a ponto com iguais,
-vantagens, tie-break e super tie-break, quem serve a seguir, aviso de break,
-set e match point, a evolução jogo a jogo, a estratégia em curso e a revisão
-tática. Desfazer exato. Valida cada hipótese em campo: o que resultou fica, o
-que não resultou sai do plano.
+**Durante o encontro.** Um toque por jogo. Num só ecrã: o set em curso em
+destaque, quem serve a seguir, o aviso de quem está a servir para o set ou
+para o encontro, a evolução jogo a jogo, a estratégia em curso e a revisão
+tática. Tie-break e super tie-break tratados sozinhos; desfazer exato. Valida
+cada hipótese em campo: o que resultou fica, o que não resultou sai do plano.
+
+Formatos: 1 set, melhor de 3, melhor de 3 com super tie-break, melhor de 5,
+pro set de 8 jogos e treino. Quem quiser mais detalhe pode ligar o registo
+ponto a ponto, com etiquetas por ponto e 1.º/2.º serviço.
 
 **Depois.** Histórico por adversário, piso, condições, horário e competição,
-com filtros globais. Média móvel da forma recente, recuperação depois de
-perder o primeiro set e gestão da vantagem depois de o ganhar. Confronto
-direto, padrões detetados automaticamente, eficácia histórica de cada tática —
-e a distinção entre uma observação isolada e uma tendência. Sobretudo: a
-próxima vez que jogares contra a mesma pessoa, o plano já sabe o que funcionou
-da última vez.
+com filtros globais. Serviços mantidos e breaks, média móvel da forma recente,
+recuperação depois de perder o primeiro set e gestão da vantagem depois de o
+ganhar. Confronto direto, padrões detetados automaticamente, eficácia
+histórica de cada tática — e a distinção entre uma observação isolada e uma
+tendência. Sobretudo: a próxima vez que jogares contra a mesma pessoa, o plano
+já sabe o que funcionou da última vez.
 
 ## Começar
 

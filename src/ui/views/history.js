@@ -37,6 +37,7 @@ import {
 } from '../components.js';
 import { ui, setUi } from '../uistate.js';
 import { competitionOptions } from './competitions.js';
+import { analysisSummaryLine } from './analysis.js';
 
 /* --- Filtros -------------------------------------------------------------- */
 
@@ -110,6 +111,7 @@ function matchDetail(state, match) {
       ${traits || balls ? raw(`<div class="pill-group" style="margin-bottom:var(--space-3)">${traits}${balls}</div>`) : ''}
       ${feedback ? raw(`<h3>Eficácia tática</h3><div class="pill-group">${feedback}</div>`) : ''}
       ${revisions ? raw(`<h3 style="margin-top:var(--space-3)">Decisões em campo</h3>${revisions}`) : ''}
+      ${raw(analysisSummaryLine(match))}
       <h3 style="margin-top:var(--space-3)">Evolução</h3>
       <p class="small muted">${evolution}</p>
       <h3>Estratégia utilizada</h3>

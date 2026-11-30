@@ -83,6 +83,91 @@ const USED = [
 /** Sequencia determinista de resultados, para a demonstracao ser estavel. */
 const OUTCOMES = [1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1];
 
+/** Quantos dos encontros mais recentes trazem registo jogo a jogo. */
+const DETAILED_RECENT = 8;
+
+/* ---------------------------------------------------------------------------
+   Geracao do registo jogo a jogo
+   --------------------------------------------------------------------------- */
+
+/** Gerador pseudoaleatorio determinista, para a demonstracao ser reproduzivel. */
+function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * Converte uma lista de sets num registo de eventos jogo a jogo.
+ *
+ * Os jogos sao distribuidos de forma plausivel em vez de virem todos
+ * seguidos, para que os serviços mantidos e os breaks tenham significado. Um
+ * set a 7-6 e construido como 6-6 mais o jogo do tie-break, exatamente como
+ * o motor o fecharia em campo.
+ */
+function buildGameLog(sets, firstServer, seed) {
+  const rand = seeded(seed);
+  const log = [];
+  let played = 0;
+
+  for (const [a, b] of sets) {
+    const viaTiebreak = Math.max(a, b) === 7 && Math.min(a, b) === 6;
+    const winner = a > b ? 0 : 1;
+    const counts = viaTiebreak ? [6, 6] : [a, b];
+
+    const order = [...Array(counts[0]).fill(0), ...Array(counts[1]).fill(1)];
+    for (let i = order.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(rand() * (i + 1));
+      [order[i], order[j]] = [order[j], order[i]];
+    }
+    // Sem tie-break, o último jogo do set é de quem o ganhou.
+    const fixedLast = !viaTiebreak;
+    if (fixedLast) {
+      const index = order.lastIndexOf(winner);
+      if (index !== -1) {
+        order.splice(index, 1);
+        order.push(winner);
+      }
+    }
+
+    // Uma ordem puramente aleatória daria cerca de metade dos jogos ao
+    // servidor, o que não se parece com ténis. Trocam-se pares de jogos de
+    // vencedor diferente sempre que a troca aumenta o número de serviços
+    // mantidos: o total de jogos de cada lado fica igual, só muda a ordem.
+    const serverAt = (position) => (firstServer + played + position) % 2;
+    const held = (position) => (order[position] === serverAt(position) ? 1 : 0);
+    const movable = order.length - (fixedLast ? 1 : 0);
+    const target = Math.round(movable * 0.68);
+
+    for (let pass = 0; pass < 60; pass += 1) {
+      let holds = 0;
+      for (let i = 0; i < movable; i += 1) holds += held(i);
+      if (holds >= target) break;
+      const i = Math.floor(rand() * movable);
+      const j = Math.floor(rand() * movable);
+      if (i === j || order[i] === order[j]) continue;
+      const before = held(i) + held(j);
+      [order[i], order[j]] = [order[j], order[i]];
+      if (held(i) + held(j) <= before) [order[i], order[j]] = [order[j], order[i]];
+    }
+
+    for (const side of order) {
+      log.push({ k: 'g', s: side });
+      played += 1;
+    }
+    if (viaTiebreak) {
+      log.push({ k: 'g', s: winner });
+      played += 1;
+    }
+  }
+
+  return log;
+}
+
 /**
  * Constroi a lista de encontros de demonstracao.
  * @param {Date} [reference] data a partir da qual se recua no tempo
@@ -94,6 +179,7 @@ export function demoMatches(reference = new Date()) {
     date.setDate(date.getDate() - (OUTCOMES.length - index) * 5);
 
     const sets = (won ? WIN_PATTERNS : LOSS_PATTERNS)[index % 4];
+    const detailed = index >= OUTCOMES.length - DETAILED_RECENT;
     const feedback = Object.fromEntries(
       Object.entries(opponent.tactics).map(([id, value]) => [id, { value, atGame: 0 }]),
     );
@@ -108,16 +194,21 @@ export function demoMatches(reference = new Date()) {
       venue: index % 4 === 0 ? 'Coberto' : 'Outdoor',
       format: 'bo3',
       profile: { ...opponent.profile, notes: '', observed: '', confirmedAt: '2026-01-01T00:00:00.000Z' },
-      score: {
-        seed: sets.map(([a, b]) => ({
-          games: [a, b],
-          // Um set a 7-6 implica tie-break; guarda-se o resultado para as
-          // estatisticas de pontos decisivos ficarem completas.
-          tiebreak: a === 7 && b === 6 ? [7, 5] : a === 6 && b === 7 ? [5, 7] : null,
-        })),
-        log: [],
-        firstServer: index % 2,
-      },
+      // Os encontros mais recentes trazem registo jogo a jogo, para a
+      // análise de serviços e breaks ter dados; os mais antigos ficam só com
+      // o marcador final, como aconteceria com um registo feito à pressa.
+      score: detailed
+        ? { seed: [], log: buildGameLog(sets, index % 2, 1000 + index), firstServer: index % 2 }
+        : {
+            seed: sets.map(([a, b]) => ({
+              games: [a, b],
+              // Um set a 7-6 implica tie-break; guarda-se o resultado para as
+              // estatisticas de pontos decisivos ficarem completas.
+              tiebreak: a === 7 && b === 6 ? [7, 5] : a === 6 && b === 7 ? [5, 7] : null,
+            })),
+            log: [],
+            firstServer: index % 2,
+          },
       feedback,
       revisions: [],
       checks: {},
