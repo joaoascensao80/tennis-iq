@@ -1,0 +1,371 @@
+/**
+ * Motor de marcador.
+ *
+ * O estado de um encontro e guardado como um registo de eventos (`score.log`)
+ * mais, quando existam, sets herdados de importacoes antigas (`score.seed`).
+ * Tudo o que a interface mostra e derivado por reproducao do registo. Isto
+ * garante tres propriedades uteis:
+ *
+ *  - desfazer e sempre exato: remove-se o ultimo evento e reproduz-se;
+ *  - nunca existe um marcador impossivel em memoria;
+ *  - a cronologia do encontro sai de graca da reproducao.
+ *
+ * Eventos suportados:
+ *   { k: 'p',  s: 0|1, g?: string }  ponto ganho pelo lado s (g = etiqueta)
+ *   { k: 'g',  s: 0|1 }              jogo inteiro (modo de registo ao jogo)
+ *   { k: 'm',  a: n, b: n, tb?: [] } set introduzido manualmente
+ *   { k: 'srv', s: 0|1 }             correcao de quem serve a seguir
+ *
+ * O lado 0 e sempre o jogador; o lado 1 e sempre o adversario.
+ */
+
+import { FORMATS } from './model.js';
+
+export const ME = 0;
+export const OPP = 1;
+
+const POINT_LABELS = ['0', '15', '30', '40'];
+
+/** Configuracao de formato de um encontro, com recurso ao predefinido. */
+export function formatOf(match) {
+  return FORMATS[match?.format] || FORMATS.bo3;
+}
+
+/** Estado de marcador vazio. */
+export function emptyScore(firstServer = ME) {
+  return { seed: [], log: [], firstServer: firstServer === OPP ? OPP : ME };
+}
+
+/* -------------------------------------------------------------------------
+   Reproducao
+   ------------------------------------------------------------------------- */
+
+function newSet() {
+  return { games: [0, 0], tiebreak: null, closed: false, winner: null };
+}
+
+function setIsWon(games, cfg) {
+  const [a, b] = games;
+  const target = cfg.gamesPerSet;
+  const max = Math.max(a, b);
+  const diff = Math.abs(a - b);
+  if (max >= target && diff >= 2) return true;
+  // 7-6 (ou 9-8 em pro set) resolve-se por tie-break
+  if (a === target + 1 && b === target) return true;
+  if (b === target + 1 && a === target) return true;
+  return false;
+}
+
+function tiebreakTargetFor(setIndex, cfg) {
+  const isFinalSet = cfg.setsToWin > 0 && setIndex === cfg.setsToWin * 2 - 2;
+  if (isFinalSet && cfg.finalSet === 'super') return 10;
+  return cfg.tiebreakTo;
+}
+
+function tiebreakWon(points, target) {
+  const [a, b] = points;
+  return Math.max(a, b) >= target && Math.abs(a - b) >= 2;
+}
+
+/**
+ * Reproduz o registo e devolve a leitura completa do encontro.
+ * @param {object} match
+ */
+export function derive(match) {
+  const cfg = formatOf(match);
+  const score = match?.score || emptyScore();
+  const sets = [];
+  const history = [];
+  const pointsWon = [0, 0];
+  const tags = {};
+  let breakPointsWon = [0, 0];
+  let breakPointsFaced = [0, 0];
+
+  for (const seeded of score.seed || []) {
+    sets.push({
+      games: [...seeded.games],
+      tiebreak: seeded.tiebreak ? [...seeded.tiebreak] : null,
+      closed: true,
+      winner: seeded.games[0] > seeded.games[1] ? ME : OPP,
+    });
+  }
+
+  let current = newSet();
+  let points = [0, 0];
+  let tiebreak = null;
+  let serverOverride = null;
+  let gamesPlayed = 0;
+
+  const setsWon = () => [
+    sets.filter((s) => s.winner === ME).length,
+    sets.filter((s) => s.winner === OPP).length,
+  ];
+
+  const matchOver = () => cfg.setsToWin > 0 && Math.max(...setsWon()) >= cfg.setsToWin;
+
+  const serverNow = () => {
+    if (serverOverride !== null) return serverOverride;
+    if (tiebreak) {
+      const played = tiebreak[0] + tiebreak[1];
+      // O primeiro ponto e servido por quem recebia; depois alterna de 2 em 2.
+      const base = (score.firstServer + gamesPlayed) % 2;
+      const shift = played === 0 ? 0 : Math.floor((played + 1) / 2) % 2;
+      return (base + shift) % 2;
+    }
+    return (score.firstServer + gamesPlayed) % 2;
+  };
+
+  const closeSet = () => {
+    current.closed = true;
+    current.winner = current.games[0] > current.games[1] ? ME : OPP;
+    sets.push(current);
+    current = newSet();
+    points = [0, 0];
+    tiebreak = null;
+  };
+
+  const winGame = (side) => {
+    const server = serverNow();
+    if (server !== side) {
+      breakPointsWon[side] += 1;
+      breakPointsFaced[server] += 1;
+    }
+    current.games[side] += 1;
+    gamesPlayed += 1;
+    points = [0, 0];
+    history.push({
+      set: sets.length + 1,
+      games: [...current.games],
+      winner: side,
+    });
+    const setIndex = sets.length;
+    if (current.games[0] === cfg.tiebreakAt && current.games[1] === cfg.tiebreakAt && cfg.finalSet !== 'none') {
+      tiebreak = [0, 0];
+      return;
+    }
+    if (setIsWon(current.games, cfg)) closeSet();
+  };
+
+  for (const event of score.log || []) {
+    if (matchOver()) break;
+
+    if (event.k === 'srv') {
+      serverOverride = event.s === OPP ? OPP : ME;
+      continue;
+    }
+
+    if (event.k === 'm') {
+      // Set manual: fecha o set em curso com o resultado indicado.
+      current.games = [Number(event.a) || 0, Number(event.b) || 0];
+      current.tiebreak = Array.isArray(event.tb) ? [Number(event.tb[0]) || 0, Number(event.tb[1]) || 0] : null;
+      gamesPlayed += current.games[0] + current.games[1];
+      closeSet();
+      continue;
+    }
+
+    if (event.k === 'g') {
+      winGame(event.s);
+      continue;
+    }
+
+    if (event.k === 'p') {
+      const side = event.s === OPP ? OPP : ME;
+      pointsWon[side] += 1;
+      if (event.g) tags[event.g] = (tags[event.g] || 0) + 1;
+      serverOverride = null;
+
+      if (tiebreak) {
+        tiebreak[side] += 1;
+        const target = tiebreakTargetFor(sets.length, cfg);
+        if (tiebreakWon(tiebreak, target)) {
+          current.tiebreak = [...tiebreak];
+          current.games[side] += 1;
+          gamesPlayed += 1;
+          history.push({ set: sets.length + 1, games: [...current.games], winner: side, tiebreak: [...tiebreak] });
+          closeSet();
+        }
+        continue;
+      }
+
+      points[side] += 1;
+      const [a, b] = points;
+      if (Math.max(a, b) >= 4 && Math.abs(a - b) >= 2) winGame(side);
+      continue;
+    }
+  }
+
+  const won = setsWon();
+  const complete = cfg.setsToWin > 0 && Math.max(...won) >= cfg.setsToWin;
+  const winner = complete ? (won[0] > won[1] ? ME : OPP) : null;
+
+  return {
+    cfg,
+    sets,
+    current: complete ? null : current,
+    points: complete ? [0, 0] : points,
+    tiebreak: complete ? null : tiebreak,
+    tiebreakTarget: tiebreakTargetFor(sets.length, cfg),
+    setsWon: won,
+    complete,
+    winner,
+    server: complete ? null : serverNow(),
+    gamesPlayed,
+    history,
+    pointsWon,
+    tags,
+    breakPointsWon,
+    breakPointsFaced,
+    canUndo: (score.log || []).length > 0,
+  };
+}
+
+/* -------------------------------------------------------------------------
+   Mutacoes
+   ------------------------------------------------------------------------- */
+
+/** Acrescenta um ponto. Devolve `true` se o evento foi aceite. */
+export function addPoint(match, side, tag) {
+  const state = derive(match);
+  if (state.complete) return false;
+  match.score.log.push(tag ? { k: 'p', s: side, g: tag } : { k: 'p', s: side });
+  return true;
+}
+
+/** Acrescenta um jogo inteiro (modo de registo ao jogo). */
+export function addGame(match, side) {
+  const state = derive(match);
+  if (state.complete) return false;
+  match.score.log.push({ k: 'g', s: side });
+  return true;
+}
+
+/**
+ * Introduz um set ja terminado.
+ * @returns {{ ok: boolean, error?: string }}
+ */
+export function addManualSet(match, a, b, tiebreak) {
+  const cfg = formatOf(match);
+  const state = derive(match);
+  if (state.complete) return { ok: false, error: 'O encontro já está concluído.' };
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) {
+    return { ok: false, error: 'Introduz dois números de jogos.' };
+  }
+  if (!setIsWon([a, b], cfg)) {
+    return { ok: false, error: `Resultado de set inválido para o formato ${cfg.label.toLowerCase()}.` };
+  }
+  match.score.log.push({ k: 'm', a, b, ...(tiebreak ? { tb: tiebreak } : {}) });
+  return { ok: true };
+}
+
+/** Remove o ultimo evento registado. */
+export function undo(match) {
+  if (!match.score.log.length) return false;
+  match.score.log.pop();
+  return true;
+}
+
+/** Forca quem serve o proximo jogo. */
+export function setServer(match, side) {
+  match.score.log.push({ k: 'srv', s: side });
+}
+
+/* -------------------------------------------------------------------------
+   Apresentacao
+   ------------------------------------------------------------------------- */
+
+/** Rotulo do jogo em curso: "40 - 30", "Iguais", "Vantagem" ou o tie-break. */
+export function gameLabel(state, playerName = 'Tu', opponentName = 'Adversário') {
+  if (state.complete) return { me: '—', opp: '—', note: 'Encontro concluído' };
+  if (state.tiebreak) {
+    return {
+      me: String(state.tiebreak[0]),
+      opp: String(state.tiebreak[1]),
+      note: `Tie-break até ${state.tiebreakTarget}`,
+    };
+  }
+  const [a, b] = state.points;
+  if (a >= 3 && b >= 3) {
+    if (a === b) return { me: '40', opp: '40', note: 'Iguais' };
+    const leader = a > b ? playerName : opponentName;
+    return {
+      me: a > b ? 'AD' : '40',
+      opp: b > a ? 'AD' : '40',
+      note: `Vantagem ${leader}`,
+    };
+  }
+  return { me: POINT_LABELS[a] ?? '40', opp: POINT_LABELS[b] ?? '40', note: '' };
+}
+
+/**
+ * Situacoes de pressao no ponto seguinte: break point, set point, match point.
+ * Devolve uma lista de descricoes curtas.
+ */
+export function pressure(state, playerName = 'Tu', opponentName = 'Adversário') {
+  if (state.complete || !state.current) return [];
+  const out = [];
+  const names = [playerName, opponentName];
+
+  const onePointFromGame = (side) => {
+    if (state.tiebreak) {
+      const target = state.tiebreakTarget;
+      const mine = state.tiebreak[side];
+      const theirs = state.tiebreak[1 - side];
+      return mine + 1 >= target && mine + 1 - theirs >= 2;
+    }
+    const mine = state.points[side];
+    const theirs = state.points[1 - side];
+    return mine >= 3 && mine + 1 - theirs >= 2;
+  };
+
+  for (const side of [ME, OPP]) {
+    if (!onePointFromGame(side)) continue;
+
+    const games = [...state.current.games];
+    games[side] += 1;
+    const setWouldClose = state.tiebreak || setIsWon(games, state.cfg);
+    const setsAfter = [...state.setsWon];
+    if (setWouldClose) setsAfter[side] += 1;
+    const matchWouldClose = state.cfg.setsToWin > 0 && setsAfter[side] >= state.cfg.setsToWin;
+
+    if (matchWouldClose) out.push({ kind: 'match', side, text: `Match point ${names[side]}` });
+    else if (setWouldClose) out.push({ kind: 'set', side, text: `Set point ${names[side]}` });
+    else if (state.server !== null && state.server !== side) {
+      out.push({ kind: 'break', side, text: `Break point ${names[side]}` });
+    }
+  }
+  return out;
+}
+
+/** Marcador em texto: "6:4 · 3:2" (com tie-breaks em expoente). */
+export function scoreline(match, { withCurrent = true } = {}) {
+  const state = derive(match);
+  const parts = state.sets.map((s) => {
+    const base = `${s.games[0]}:${s.games[1]}`;
+    return s.tiebreak ? `${base}(${Math.min(...s.tiebreak)})` : base;
+  });
+  if (withCurrent && state.current && (state.current.games[0] || state.current.games[1] || state.tiebreak)) {
+    parts.push(`${state.current.games[0]}:${state.current.games[1]}`);
+  }
+  return parts.join(' · ') || '0:0';
+}
+
+/** Marcador compacto para listas: "6–4, 6–2". */
+export function compactScore(match) {
+  const state = derive(match);
+  const parts = state.sets.map((s) => `${s.games[0]}–${s.games[1]}`);
+  if (state.current && (state.current.games[0] || state.current.games[1])) {
+    parts.push(`${state.current.games[0]}–${state.current.games[1]}`);
+  }
+  return parts.join(', ') || '—';
+}
+
+/**
+ * Sequencia dos ultimos jogos do ponto de vista do jogador: "MMAM".
+ * M = jogo meu, A = jogo do adversario.
+ */
+export function momentum(state, count = 4) {
+  return state.history
+    .slice(-count)
+    .map((h) => (h.winner === ME ? 'M' : 'A'))
+    .join('');
+}

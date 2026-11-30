@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+.vercel/
+.env
+.env.*
+config.local.js
+
+# Ficheiros originais soltos na raiz, entregues no arranque do projeto.
+# Estão arquivados em legacy/ e docs/mockups/; podem ser apagados da raiz.
+imagegen*.png
+tennis-iq-tatica.html
+tennis-iq-v1.1 (1).zip

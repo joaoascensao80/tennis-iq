@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-PT" data-theme="auto">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Tennis IQ</title>
+    <meta
+      name="description"
+      content="Registo de encontros e apoio à decisão tática para ténis amador de competição."
+    />
+    <meta name="theme-color" content="#12382a" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Tennis IQ" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/assets/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/assets/icon-180.png" />
+    <link rel="stylesheet" href="/src/styles/tokens.css" />
+    <link rel="stylesheet" href="/src/styles/base.css" />
+    <link rel="stylesheet" href="/src/styles/components.css" />
+    <!--
+      config.js define window.TENNIS_CONFIG. Com url e key preenchidos a
+      aplicação arranca em modo online (Supabase); vazio, fica em modo local.
+      Nunca colocar aqui a service_role nem qualquer segredo.
+    -->
+    <script src="/config.js"></script>
+  </head>
+  <body>
+    <div id="app">
+      <header class="app-header" id="header"></header>
+      <main class="app-main" id="main">
+        <noscript>
+          <p>O Tennis IQ precisa de JavaScript para funcionar.</p>
+        </noscript>
+      </main>
+      <nav class="tabbar" id="tabbar" aria-label="Navegação principal"></nav>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

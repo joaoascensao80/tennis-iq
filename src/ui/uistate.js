@@ -1,0 +1,31 @@
+/**
+ * Estado efemero da interface.
+ *
+ * Separa-se do estado de dominio porque nao deve ser persistido nem
+ * sincronizado: filtros, separadores internos e paineis abertos sao
+ * preferencias do momento, nao dados do jogador.
+ */
+
+export const ui = {
+  /** Histórico: 'matches' | 'opponents' */
+  historyTab: 'matches',
+  /** Histórico: 'all' | nome de piso | 'wins' | 'losses' */
+  historyFilter: 'all',
+  historyQuery: '',
+  historyCompetition: '',
+  /** Desempenho: competição selecionada ('' = todas) */
+  dashboardCompetition: '',
+  /** Histórico: encontro aberto em detalhe */
+  openMatchId: null,
+  /** Histórico: encontro em edição */
+  editingId: null,
+  /** Tática: mostrar regras não aplicáveis */
+  showExcluded: false,
+  /** Encontro: etiqueta pendente para o próximo ponto */
+  pendingTag: null,
+};
+
+export function setUi(patch) {
+  Object.assign(ui, patch);
+  return ui;
+}

@@ -1,0 +1,297 @@
+# ARCHITECTURE.md — Arquitetura
+
+## 1. Visão geral
+
+O Tennis IQ é uma aplicação web estática, sem processo de construção e sem
+dependências de execução. O navegador carrega `index.html`, três folhas de
+estilo e um grafo de módulos ES. Não há servidor próprio: em produção, a
+Vercel serve os ficheiros tal como estão no repositório.
+
+```
+                       ┌──────────────────────┐
+                       │     index.html       │  casca + tokens CSS
+                       └──────────┬───────────┘
+                                  │
+                       ┌──────────▼───────────┐
+                       │     src/main.js      │  arranque, tema, service worker
+                       └──────────┬───────────┘
+                                  │
+          ┌───────────────────────▼────────────────────────┐
+          │                 src/ui/app.js                  │
+          │  cabeçalho · router · despacho de ações        │
+          └───┬───────────────┬───────────────┬────────────┘
+              │               │               │
+      ┌───────▼─────┐ ┌───────▼──────┐ ┌──────▼────────┐
+      │ ui/views/*  │ │ui/components │ │  ui/uistate   │
+      └───────┬─────┘ └──────────────┘ └───────────────┘
+              │ lê                     │ muta
+  ┌───────────▼────────────┐   ┌───────▼──────────┐
+  │   domain/ + tactics/   │   │   core/store.js  │
+  │  lógica pura, testável │   │  estado + persistência
+  └────────────────────────┘   └───────┬──────────┘
+                                       │
+                            ┌──────────▼──────────┐
+                            │ localStorage        │
+                            │ core/sync.js (opc.) │→ Supabase
+                            └─────────────────────┘
+```
+
+## 2. Porquê sem ferramenta de construção
+
+A decisão é deliberada e tem consequências práticas:
+
+- **A pasta do projeto está numa drive sincronizada (Google Drive).** Um
+  `node_modules` com milhares de ficheiros seria sincronizado continuamente.
+- **Publicar é copiar.** Na Vercel o projeto é importado como *Other*, sem
+  comando de build e sem diretório de saída. Não há passo que possa falhar
+  entre o que se testa e o que se publica.
+- **Depurar é ler.** O que corre no navegador é exatamente o que está no
+  repositório: sem mapas de origem, sem transpilação, sem versões empacotadas.
+- **Zero manutenção de dependências.** Uma aplicação pessoal que tem de
+  funcionar daqui a três anos não deve depender de uma árvore de pacotes.
+
+O custo aceite: sem verificação de tipos em tempo de compilação (mitigada com
+JSDoc e com `tools/check.mjs`) e sem *hot reload* (recarregar a página é
+suficiente a esta escala).
+
+**Consequência operacional:** módulos ES não carregam a partir de `file://`.
+Para testar localmente é preciso servir a pasta por HTTP — `npm run dev`
+arranca `serve.mjs`, um servidor de 80 linhas sem dependências.
+
+## 3. Camadas
+
+As dependências apontam sempre para dentro. `domain/` e `tactics/` não
+conhecem o DOM; `ui/` não contém regras de negócio.
+
+### `src/domain/` — modelo e regras do jogo
+
+| Ficheiro | Responsabilidade |
+| --- | --- |
+| `model.js` | Vocabulário fechado (escalas, pisos, formatos), estado inicial, normalização e migração de versões anteriores. |
+| `scoring.js` | Motor de marcador: pontos, jogos, sets, tie-breaks, serviço, situações de pressão. |
+| `stats.js` | Agregações sobre o histórico: registos, agrupamentos, séries, padrões. |
+| `demo.js` | Temporada fictícia, carregada apenas a pedido. |
+
+### `src/tactics/` — motor de decisão
+
+| Ficheiro | Responsabilidade |
+| --- | --- |
+| `rules.js` | Catálogo declarativo de regras e avisos. Todo o conhecimento de ténis. |
+| `engine.js` | Pontuação, incompatibilidades, seleção, memória de eficácia. Nenhum conhecimento de ténis. |
+
+Esta separação é o ponto central do desenho: permite discutir e alterar as
+regras sem tocar na aritmética, e afinar a aritmética sem mexer nas regras.
+Documentado em [TACTICAL_ENGINE.md](TACTICAL_ENGINE.md).
+
+### `src/core/` — infraestrutura
+
+| Ficheiro | Responsabilidade |
+| --- | --- |
+| `store.js` | Um objeto de estado, mutações por `update()`, persistência e notificação. |
+| `sync.js` | Modo online opcional (Supabase), com concorrência otimista. |
+| `dom.js` | Interpolação segura de HTML, delegação de eventos, diálogos, descarregamentos. |
+| `icons.js` | Conjunto de ícones SVG em linha (funciona sem rede). |
+
+### `src/ui/` — apresentação
+
+| Ficheiro | Responsabilidade |
+| --- | --- |
+| `app.js` | Casca: cabeçalho, barra de separadores, encaminhamento, despacho de ações. |
+| `components.js` | Componentes de apresentação; funções puras que devolvem HTML. |
+| `uistate.js` | Estado efémero da interface (filtros, separadores). Não é persistido. |
+| `views/*.js` | Uma vista por separador, mais `competitions.js` (partilhado). |
+
+## 4. Modelo de estado
+
+Um único objeto, persistido em `localStorage` sob a chave `tennisiq.state.v2`:
+
+```js
+{
+  schema: 2,
+  matches: [ /* encontros terminados, do mais recente para o mais antigo */ ],
+  active: null | { /* encontro em curso */ },
+  draftProfile: { /* avaliação feita sem encontro criado */ },
+  own: { fh: 'Alta', slice: 'Média', ... },
+  competitions: [ { name, archived } ],
+  settings: { theme, scoringMode, detailedPoints, trackServe, playerName },
+}
+```
+
+Um encontro:
+
+```js
+{
+  id, opponent, competition, date, time, surface, venue, format,
+  profile: { fh, bh, serve, ret, move, net, cons, style, balls: [], notes, observed },
+  score: { seed: [], log: [], firstServer },
+  feedback: { 'press-bh': { value: 'Eficaz', atGame: 6 } },
+  revisions: [ { at, score, cause, efficacy, decision, detail } ],
+  checks: { 'press-bh': true },
+  result: 'V' | 'D' | 'I',
+  notes, used,
+}
+```
+
+### 4.1 O marcador é um registo de eventos
+
+`score` não guarda o marcador: guarda como se lá chegou.
+
+```js
+score = {
+  seed: [ { games: [6,4], tiebreak: null } ],   // sets herdados de importações
+  log:  [ { k:'p', s:0 }, { k:'p', s:1 }, { k:'g', s:0 }, { k:'m', a:6, b:3 } ],
+  firstServer: 0,
+}
+```
+
+Tudo o que a interface mostra — sets, jogo atual, quem serve, cronologia,
+break points — é derivado por reprodução do registo em `derive()`. Três
+consequências:
+
+- **Desfazer é exato.** Remove-se o último evento e reproduz-se. Não há estado
+  parcialmente revertido.
+- **Não existem marcadores impossíveis.** O estado não é escrito, é calculado.
+- **A cronologia sai de graça.** O painel «Evolução do marcador» é um
+  subproduto da reprodução.
+
+O custo é recalcular a cada interação. Para um encontro de ténis — algumas
+centenas de eventos — é irrelevante.
+
+### 4.2 Normalização e migração
+
+`normalizeState()` e `normalizeMatch()` correm sempre que o estado é carregado
+ou restaurado. Preenchem campos em falta e convertem o formato da versão 1.1:
+
+| Versão 1.1 | Versão 2.0 |
+| --- | --- |
+| `opp` | `opponent` |
+| `format: 2 \| 1 \| 0` | `format: 'bo3' \| 'set1' \| 'training'` |
+| `sets: [[6,4]]` + `games: [2,1]` | `score.seed` + `score.log` |
+| `profile.ball: 'Alta'` | `profile.balls: ['Alta']` |
+| `feedback: { id: 'Eficaz' }` | `feedback: { id: { value, atGame } }` |
+| `own: { 'Direita': 'Alta' }` | `own: { fh: 'Alta' }` |
+
+A chave antiga de `localStorage` (`tennisIQ-release-local-v1`) é lida se a nova
+não existir, pelo que uma instalação da versão 1.1 no mesmo navegador é
+recuperada automaticamente.
+
+## 5. Interface
+
+### Sem framework
+
+O volume de interface não justifica React nem Preact. O padrão usado é:
+
+1. uma vista é uma função `render(state) → string de HTML`;
+2. a interação é declarada com `data-action="nome"`;
+3. `app.js` tem um único ouvinte por tipo de evento e encaminha para a vista ativa;
+4. uma ação muta o estado através de `update()`;
+5. o *store* notifica e a vista é redesenhada inteira.
+
+Redesenhar tudo é mais lento do que atualizar nós individuais, mas elimina
+toda uma classe de erros de sincronização entre estado e ecrã. A exceção são
+os campos de texto, que gravam com `{ silent: true }` para não perderem o
+cursor; os seus valores são relidos no próximo desenho.
+
+A interpolação passa por `html\`\`` (`src/core/dom.js`), que escapa cada valor
+por omissão. HTML já construído tem de ser marcado explicitamente com `raw()`.
+
+### Encaminhamento
+
+Rotas por fragmento (`#/tatica`, `#/encontro`, `#/desempenho`, `#/historico`,
+`#/configuracao`), para funcionarem em qualquer alojamento estático sem
+reescritas no servidor. O botão «anterior» do navegador funciona.
+
+### Sistema visual
+
+Todas as cores, espaços, raios e tipos vivem em `src/styles/tokens.css`.
+Nenhum componente escreve um valor de cor literal. O tema escuro é uma
+redefinição das mesmas variáveis, seguindo o sistema por omissão.
+
+A tipografia usa pilhas do sistema (`ui-serif, Georgia` para os títulos),
+para a aplicação abrir instantaneamente e funcionar sem rede. Trocar por
+Fraunces ou Playfair Display é uma alteração de uma linha em `tokens.css`.
+
+Alvos de toque com um mínimo de 44 px, porque a aplicação é usada entre
+pontos, de pé, com uma mão.
+
+## 6. Persistência e sincronização
+
+**Local (por omissão).** `localStorage`, gravação imediata mais uma gravação
+diferida de 600 ms, e gravação forçada em `pagehide`.
+
+**Online (opcional).** Preencher `config.js` com o URL e a chave pública de um
+projeto Supabase ativa o modo online. O modelo é uma linha por utilizador na
+tabela `tennis_state`, com o estado inteiro em JSON e um inteiro `version`
+usado como concorrência otimista: uma gravação só é aceite se a versão em base
+for a que esta sessão leu. Em caso de conflito, a sessão bloqueia a
+sincronização e pede ao utilizador que exporte antes de resolver — nunca
+sobrescreve em silêncio.
+
+A gravação local acontece **sempre**, mesmo em modo online, para que um
+encontro em curso sobreviva a uma falha de rede em campo.
+
+A chave pública é visível no código por desenho. A segurança depende das
+políticas RLS em `supabase/schema.sql` e da autenticação. Ver
+[DEPLOYMENT.md](DEPLOYMENT.md).
+
+## 7. Funcionamento offline
+
+`sw.js` guarda a casca da aplicação em cache na instalação. Navegações usam
+rede primeiro com recurso à cache; os restantes pedidos do mesmo domínio usam
+cache primeiro com atualização em segundo plano; pedidos para outros domínios
+(Supabase) nunca são colocados em cache.
+
+O service worker **não é registado em `localhost`**: durante o desenvolvimento
+serviria módulos antigos depois de cada edição. `main.js` remove ativamente
+registos e caches anteriores quando corre em ambiente local.
+
+Ao publicar uma versão nova é preciso alterar a constante `CACHE` em `sw.js`.
+
+## 8. Verificação
+
+`npm run check` corre `tools/check.mjs`: 33 verificações sobre o marcador
+(jogos, vantagens, tie-breaks, super tie-break, desfazer, serviço, break e set
+points), a migração da versão 1.1, o motor tático (prioridades, exequibilidade,
+incompatibilidades, diversidade, memória, modificadores de piso e de pressão),
+as agregações estatísticas e a cobertura documental das regras.
+
+Não há navegador envolvido: o script importa apenas módulos de domínio e de
+táticas, que não dependem do DOM. É essa a razão de a lógica estar separada da
+interface.
+
+## 9. Mapa de ficheiros
+
+```
+TennisIQ/
+├─ index.html              casca da aplicação
+├─ config.js               configuração do modo online (vazia por omissão)
+├─ sw.js                   service worker
+├─ manifest.webmanifest    instalação no ecrã principal
+├─ serve.mjs               servidor de desenvolvimento, sem dependências
+├─ vercel.json             cabeçalhos e URLs limpos
+├─ package.json            apenas scripts; sem dependências
+├─ assets/                 ícones gerados
+├─ src/
+│  ├─ main.js
+│  ├─ core/      dom.js · icons.js · store.js · sync.js
+│  ├─ domain/    model.js · scoring.js · stats.js · demo.js
+│  ├─ tactics/   rules.js · engine.js
+│  ├─ styles/    tokens.css · base.css · components.css
+│  └─ ui/        app.js · components.js · uistate.js · views/
+├─ supabase/schema.sql     tabela e políticas RLS
+├─ tools/        check.mjs · make-icons.mjs
+├─ docs/mockups/ orientação gráfica de referência
+└─ legacy/       versão 1.1 e protótipos, para consulta
+```
+
+## 10. Decisões registadas
+
+| Decisão | Alternativa considerada | Razão |
+| --- | --- | --- |
+| Sem ferramenta de construção | Vite + TypeScript | Pasta sincronizada, publicação trivial, zero manutenção. |
+| Marcador como registo de eventos | Estado mutável com pilha de cópias | Desfazer exato e impossibilidade de estados inválidos. |
+| Redesenho total da vista | Atualização cirúrgica do DOM | Elimina dessincronizações; custo irrelevante a esta escala. |
+| Catálogo separado da aritmética | Regras embebidas no motor | Permite rever as regras sem ler código. |
+| Rotas por fragmento | Rotas por caminho | Funciona em qualquer alojamento estático sem reescritas. |
+| Tipos do sistema | Google Fonts | Arranque instantâneo e funcionamento sem rede. |
+| Verificação em Node | Testes de navegador | Rápida, sem dependências, corre em CI sem configuração. |

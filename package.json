@@ -1,0 +1,13 @@
+{
+  "name": "tennis-iq",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Registo de encontros e motor de decisao tatica para tenis amador de competicao.",
+  "type": "module",
+  "scripts": {
+    "dev": "node serve.mjs",
+    "start": "node serve.mjs",
+    "check": "node tools/check.mjs"
+  },
+  "engines": { "node": ">=18" }
+}

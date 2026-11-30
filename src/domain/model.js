@@ -1,0 +1,357 @@
+/**
+ * Modelo de dominio: vocabulario fechado, estado inicial e normalizacao.
+ *
+ * Todas as escalas sao ordinais de 3 niveis para que o motor tatico possa
+ * compara-las numericamente sem ambiguidade. O indice 0 e sempre o nivel
+ * mais fraco e o indice 2 o mais forte.
+ */
+
+export const SCHEMA_VERSION = 2;
+
+export const SURFACES = ['Terra batida', 'Rápido', 'Relva', 'Sintético', 'Outro'];
+export const VENUES = ['Outdoor', 'Coberto'];
+export const HANDS = ['Destro', 'Canhoto'];
+export const RESULTS = { WIN: 'V', LOSS: 'D', UNKNOWN: 'I' };
+
+/** Formatos suportados pelo motor de marcador. */
+export const FORMATS = {
+  bo3: {
+    id: 'bo3',
+    label: 'Melhor de 3 sets',
+    setsToWin: 2,
+    gamesPerSet: 6,
+    tiebreakAt: 6,
+    tiebreakTo: 7,
+    finalSet: 'tiebreak',
+  },
+  bo3super: {
+    id: 'bo3super',
+    label: 'Melhor de 3 (super tie-break no 3.º)',
+    setsToWin: 2,
+    gamesPerSet: 6,
+    tiebreakAt: 6,
+    tiebreakTo: 7,
+    finalSet: 'super',
+  },
+  set1: {
+    id: 'set1',
+    label: '1 set',
+    setsToWin: 1,
+    gamesPerSet: 6,
+    tiebreakAt: 6,
+    tiebreakTo: 7,
+    finalSet: 'tiebreak',
+  },
+  pro8: {
+    id: 'pro8',
+    label: 'Pro set (8 jogos)',
+    setsToWin: 1,
+    gamesPerSet: 8,
+    tiebreakAt: 8,
+    tiebreakTo: 7,
+    finalSet: 'tiebreak',
+  },
+  training: {
+    id: 'training',
+    label: 'Treino / tempo livre',
+    setsToWin: 0,
+    gamesPerSet: 6,
+    tiebreakAt: 6,
+    tiebreakTo: 7,
+    finalSet: 'none',
+  },
+};
+
+export const DEFAULT_FORMAT = 'bo3';
+
+/**
+ * Caracteristicas observaveis do adversario.
+ * `key`   - chave guardada
+ * `scale` - rotulos ordinais (fraco -> forte)
+ * `icon`  - icone do conjunto em src/core/icons.js
+ */
+export const OPPONENT_TRAITS = [
+  { key: 'fh', label: 'Direita', icon: 'racket', scale: ['Fraca', 'Média', 'Forte'] },
+  { key: 'bh', label: 'Esquerda', icon: 'racket', scale: ['Fraca', 'Média', 'Forte'] },
+  { key: 'serve', label: 'Serviço', icon: 'serve', scale: ['Fraco', 'Médio', 'Forte'] },
+  { key: 'ret', label: 'Resposta', icon: 'refresh', scale: ['Fraca', 'Média', 'Forte'] },
+  { key: 'move', label: 'Mobilidade', icon: 'run', scale: ['Limitada', 'Normal', 'Boa'] },
+  { key: 'net', label: 'Rede', icon: 'net', scale: ['Pouca', 'Regular', 'Forte'] },
+  { key: 'cons', label: 'Consistência', icon: 'refresh', scale: ['Baixa', 'Média', 'Alta'] },
+  {
+    key: 'style',
+    label: 'Estilo',
+    icon: 'strategy',
+    scale: ['Defensivo', 'Equilibrado', 'Agressivo'],
+    ordinal: false,
+  },
+];
+
+/** Traços usados para medir a completude da avaliação (exclui estilo). */
+export const CORE_TRAITS = OPPONENT_TRAITS.filter((t) => t.ordinal !== false).map((t) => t.key);
+
+/** Bolas que incomodam o adversário — multiplas em simultaneo. */
+export const UNCOMFORTABLE_BALLS = ['Alta', 'Baixa', 'Rápida', 'Lenta', 'Profunda', 'Curta', 'Com ângulo'];
+
+/** Competencias proprias: condicionam a exequibilidade das taticas. */
+export const OWN_SKILLS = [
+  { key: 'fh', label: 'Direita' },
+  { key: 'bh', label: 'Esquerda' },
+  { key: 'serve', label: 'Serviço' },
+  { key: 'ret', label: 'Resposta' },
+  { key: 'topspin', label: 'Topspin' },
+  { key: 'slice', label: 'Slice' },
+  { key: 'volley', label: 'Vólei' },
+  { key: 'drop', label: 'Amortie' },
+  { key: 'move', label: 'Mobilidade' },
+  { key: 'cons', label: 'Consistência' },
+  { key: 'stamina', label: 'Resistência' },
+];
+export const OWN_SCALE = ['Baixa', 'Média', 'Alta'];
+
+/** Causas possiveis numa revisao tatica durante o encontro. */
+export const DIFFICULTY_CAUSES = [
+  'Por identificar',
+  'Erros próprios',
+  'Movimentação',
+  'Ataques do adversário',
+  'Serviço ou resposta',
+  'Trocas longas',
+  'O adversário mudou',
+  'Condições (vento, luz, piso)',
+];
+
+export const EFFICACY = ['Eficaz', 'Inconclusivo', 'Ineficaz'];
+
+/** Etiquetas opcionais por ponto, no registo detalhado. */
+export const POINT_TAGS = [
+  { key: 'winner', label: 'Winner' },
+  { key: 'forced', label: 'Erro forçado' },
+  { key: 'unforced', label: 'Erro não forçado' },
+  { key: 'ace', label: 'Ace' },
+  { key: 'double', label: 'Dupla falta' },
+];
+
+export const DEFAULT_COMPETITIONS = [
+  'X Edição All Around',
+  'Masters X Edição All Around',
+  'Torneio ENS288',
+  'Amigável',
+];
+
+/** Converte um rotulo ordinal no respetivo indice 0..2, ou `null`. */
+export function level(trait, value) {
+  const def = OPPONENT_TRAITS.find((t) => t.key === trait);
+  if (!def || !value) return null;
+  const index = def.scale.indexOf(value);
+  return index === -1 ? null : index;
+}
+
+/** Indice 0..2 de uma competencia propria, ou `null` se por avaliar. */
+export function ownLevel(profile, key) {
+  const index = OWN_SCALE.indexOf(profile?.[key]);
+  return index === -1 ? null : index;
+}
+
+/** Estado inicial de uma instalacao nova. */
+export function emptyState() {
+  return {
+    schema: SCHEMA_VERSION,
+    matches: [],
+    active: null,
+    draftProfile: {},
+    own: {},
+    competitions: DEFAULT_COMPETITIONS.map((name) => ({ name, archived: false })),
+    settings: {
+      theme: 'auto',
+      scoringMode: 'points',
+      detailedPoints: false,
+      trackServe: true,
+      playerName: 'Tu',
+    },
+  };
+}
+
+/** Perfil de adversario vazio. */
+export function emptyOpponentProfile() {
+  return { balls: [], hand: '', notes: '', observed: '' };
+}
+
+/**
+ * Normaliza um estado carregado: preenche campos em falta, migra versoes
+ * antigas e garante invariantes que o resto do codigo assume.
+ */
+export function normalizeState(input) {
+  const base = emptyState();
+  const state = { ...base, ...(input || {}) };
+
+  state.settings = { ...base.settings, ...(input?.settings || {}) };
+  state.own = { ...(input?.own || {}) };
+  state.draftProfile = { ...emptyOpponentProfile(), ...(input?.draftProfile || input?.profile || {}) };
+  state.matches = Array.isArray(input?.matches) ? input.matches.map(normalizeMatch) : [];
+  state.active = input?.active ? normalizeMatch(input.active) : null;
+
+  state.competitions = Array.isArray(input?.competitions) && input.competitions.length
+    ? input.competitions.map((c) =>
+        typeof c === 'string' ? { name: c, archived: false } : { name: c.name, archived: Boolean(c.archived) },
+      )
+    : base.competitions;
+
+  // Qualquer competicao referida por um encontro tem de existir na lista.
+  for (const match of [...state.matches, ...(state.active ? [state.active] : [])]) {
+    if (match.competition && !state.competitions.some((c) => c.name === match.competition)) {
+      state.competitions.push({ name: match.competition, archived: false });
+    }
+  }
+
+  // Migracao da escala propria v1 (titulos por extenso -> chaves curtas).
+  const legacyOwn = {
+    Direita: 'fh',
+    Esquerda: 'bh',
+    'Serviço': 'serve',
+    Resposta: 'ret',
+    Topspin: 'topspin',
+    Slice: 'slice',
+    'Vólei': 'volley',
+    Amortie: 'drop',
+    Mobilidade: 'move',
+    'Consistência': 'cons',
+  };
+  for (const [legacy, key] of Object.entries(legacyOwn)) {
+    if (state.own[legacy] && !state.own[key]) state.own[key] = state.own[legacy];
+    delete state.own[legacy];
+  }
+
+  state.schema = SCHEMA_VERSION;
+  return state;
+}
+
+/** Normaliza um encontro, incluindo os formatos de v1. */
+export function normalizeMatch(input) {
+  const match = { ...input };
+
+  match.id = match.id || `m${Date.now()}${Math.random().toString(36).slice(2, 6)}`;
+  match.opponent = match.opponent || match.opp || '';
+  delete match.opp;
+  match.competition = match.competition || '';
+  match.date = match.date || new Date().toISOString().slice(0, 10);
+  match.time = match.time || '00:00';
+  match.surface = SURFACES.includes(match.surface) ? match.surface : SURFACES[0];
+  match.venue = VENUES.includes(match.venue) ? match.venue : VENUES[0];
+
+  // v1 guardava o formato como numero de sets a ganhar.
+  if (typeof match.format === 'number') {
+    match.format = match.format === 2 ? 'bo3' : match.format === 1 ? 'set1' : 'training';
+  }
+  if (!FORMATS[match.format]) match.format = DEFAULT_FORMAT;
+
+  match.profile = { ...emptyOpponentProfile(), ...(match.profile || {}) };
+  if (match.profile.ball && !match.profile.balls?.length) {
+    match.profile.balls = [match.profile.ball];
+  }
+  delete match.profile.ball;
+  if (!Array.isArray(match.profile.balls)) match.profile.balls = [];
+
+  match.score = normalizeScore(match);
+
+  // A eficacia passou a guardar o momento em que foi declarada, para que o
+  // motor possa medir o saldo de jogos desde a adocao da tatica.
+  match.feedback = Object.fromEntries(
+    Object.entries(match.feedback || {})
+      .filter(([, entry]) => entry)
+      .map(([id, entry]) => [
+        id,
+        typeof entry === 'string'
+          ? { value: entry, atGame: 0 }
+          : { value: entry.value || '', atGame: Number(entry.atGame) || 0 },
+      ])
+      .filter(([, entry]) => entry.value),
+  );
+  match.revisions = Array.isArray(match.revisions) ? match.revisions : [];
+  match.checks = match.checks || {};
+  match.notes = match.notes || '';
+  match.used = match.used || '';
+  match.plan = Array.isArray(match.plan) ? match.plan : [];
+  if (!Object.values(RESULTS).includes(match.result)) {
+    match.result = match.result === undefined ? undefined : RESULTS.UNKNOWN;
+  }
+
+  delete match.events;
+  delete match.sets;
+  delete match.games;
+  return match;
+}
+
+/**
+ * Reconstroi o objeto `score` na forma canonica `{ seed, log, firstServer }`.
+ * Aceita tambem o formato v1 (`sets` + `games`), convertendo os sets fechados
+ * em `seed` e os jogos do set em curso em eventos de jogo.
+ */
+function normalizeScore(match) {
+  const pair = (value, fallback = 0) => [Number(value?.[0]) || fallback, Number(value?.[1]) || fallback];
+
+  if (match.score && (Array.isArray(match.score.log) || Array.isArray(match.score.seed))) {
+    return {
+      seed: (match.score.seed || []).map((s) => ({
+        games: pair(s.games),
+        tiebreak: s.tiebreak ? pair(s.tiebreak) : null,
+      })),
+      log: (match.score.log || []).filter((e) => e && typeof e.k === 'string'),
+      firstServer: match.score.firstServer === 1 ? 1 : 0,
+    };
+  }
+
+  const seed = [];
+  const log = [];
+
+  // v2 intermedio: score.sets como lista de sets fechados.
+  if (Array.isArray(match.score?.sets)) {
+    for (const s of match.score.sets) {
+      seed.push({ games: pair(s.games), tiebreak: s.tiebreak ? pair(s.tiebreak) : null });
+    }
+  }
+
+  // v1: sets como pares de numeros, games como set em curso.
+  if (Array.isArray(match.sets)) {
+    for (const s of match.sets) seed.push({ games: pair(s), tiebreak: null });
+  }
+  if (Array.isArray(match.games)) {
+    const [a, b] = pair(match.games);
+    for (let i = 0; i < a; i += 1) log.push({ k: 'g', s: 0 });
+    for (let i = 0; i < b; i += 1) log.push({ k: 'g', s: 1 });
+  }
+
+  return { seed, log, firstServer: 0 };
+}
+
+/** Cria um encontro novo a partir do contexto do formulario. */
+export function createMatch(context, { profile = emptyOpponentProfile(), firstServer = 0 } = {}) {
+  return normalizeMatch({
+    id: `m${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+    opponent: context.opponent,
+    competition: context.competition,
+    date: context.date,
+    time: context.time,
+    surface: context.surface,
+    venue: context.venue,
+    format: context.format,
+    profile: { ...emptyOpponentProfile(), ...profile },
+    score: { seed: [], log: [], firstServer: firstServer === 1 ? 1 : 0 },
+    feedback: {},
+    revisions: [],
+    checks: {},
+    plan: [],
+    notes: '',
+    used: '',
+  });
+}
+
+/** Chave de comparacao de nomes (acentos e maiusculas ignorados). */
+export function nameKey(value) {
+  return String(value ?? '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}

@@ -1,0 +1,162 @@
+# CHANGELOG
+
+Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/).
+Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
+
+---
+
+## [2.0.0] — 2026-11-30
+
+Reescrita completa. A aplicação passa de um ficheiro HTML único para um
+projeto modular, publicável e documentado, com orientação gráfica alinhada
+pelos mockups. O modelo de dados da versão 1.1 é migrado automaticamente.
+
+### Adicionado
+
+**Marcador**
+
+- Registo ponto a ponto com 0/15/30/40, iguais e vantagem.
+- Tie-break a 7 e super tie-break a 10 no set decisivo.
+- Novos formatos: melhor de 3 com super tie-break e pro set de 8 jogos.
+- Indicação de quem serve, com alternância automática por jogo e a regra
+  correta dentro do tie-break.
+- Aviso de break point, set point e match point no ponto seguinte.
+- Cronologia do encontro jogo a jogo.
+- Etiquetas opcionais por ponto: winner, erro forçado, erro não forçado, ace,
+  dupla falta.
+- Marcador como registo de eventos: desfazer passa a ser exato e deixam de
+  poder existir marcadores impossíveis.
+
+**Motor tático**
+
+- Catálogo passa de 12 para 20 regras, organizadas em nove famílias, cada uma
+  com intenção, indicações de execução e um teste concreto para os primeiros
+  jogos.
+- Condições de aplicação em vários níveis, em vez de um único acionador.
+- Exequibilidade: uma tática que dependa de uma competência própria avaliada
+  como baixa é excluída, com o motivo indicado.
+- Incompatibilidades absolutas e parciais, resolvidas por prioridade.
+- Diversidade: no máximo uma tática por família no plano.
+- Modificadores por piso e por condições de jogo.
+- Modificadores por momento do encontro: pontos importantes promovem as opções
+  de baixo risco; três jogos perdidos promovem alternativas ainda por testar;
+  o desgaste a partir do 16.º jogo entra no cálculo.
+- Memória de eficácia ponderada por recência e por confiança, com memória
+  global de peso reduzido.
+- Sinal automático de eficácia a partir do saldo de jogos desde a adoção da
+  tática, apresentado ao jogador sem ser aplicado automaticamente.
+- Painel «Porquê este plano»: alternativas em espera, regras excluídas por
+  incompatibilidade e regras não aplicáveis, com motivo.
+- Sete avisos do que evitar, derivados dos pontos fortes do adversário e das
+  próprias limitações.
+
+**Avaliação e encontro**
+
+- Nova característica do adversário: resposta.
+- As bolas que o incomodam passam a ser seleção múltipla e inclui-se «com
+  ângulo».
+- Lista de verificação dos testes a fazer nos primeiros três jogos, gerada a
+  partir do plano.
+- Nova competência própria: resistência.
+- Escolha de quem serve primeiro.
+
+**Desempenho e histórico**
+
+- Indicadores novos: saldo de jogos, tie-breaks ganhos, sets decisivos.
+- Padrões detetados automaticamente, apresentados apenas quando os dados os
+  sustentam.
+- Eficácia histórica de cada tática.
+- Separador de adversários com confronto direto em destaque.
+- Filtros rápidos por piso, condições, vitórias e derrotas.
+
+**Plataforma**
+
+- Instalável no ecrã principal e funcional sem rede (service worker e
+  manifesto).
+- Tema claro, escuro e automático.
+- Dados de demonstração: temporada fictícia de 24 encontros, carregável e
+  removível a partir da Configuração.
+- Preferências: nome no marcador, modo de registo, etiquetas por ponto, tema.
+- Servidor de desenvolvimento sem dependências (`npm run dev`).
+- Verificação automática do núcleo sem navegador (`npm run check`), com 33
+  verificações, incluindo a garantia de que todas as regras táticas estão
+  documentadas.
+- Geração dos ícones da aplicação sem dependências
+  (`node tools/make-icons.mjs`).
+- Documentação permanente: README, REQUIREMENTS, ARCHITECTURE,
+  TACTICAL_ENGINE, DEPLOYMENT e CHANGELOG.
+- `vercel.json` com URLs limpos e cabeçalhos de segurança.
+
+### Alterado
+
+- Aplicação dividida em camadas: `core/`, `domain/`, `tactics/`, `ui/`. A
+  lógica de domínio deixa de depender do DOM e passa a ser verificável em
+  Node.
+- Conhecimento de ténis separado da aritmética da decisão: as regras vivem num
+  catálogo declarativo e o motor não contém conhecimento do jogo.
+- Interface redesenhada segundo os mockups: cabeçalho verde com título em
+  serifa, fundo creme, cartões, escalas em controlo segmentado, plano com
+  cabeçalho terracota, barra de separadores inferior com quatro áreas.
+- Navegação passa a usar rotas por fragmento, com suporte do botão «anterior».
+- Sistema visual assente em variáveis CSS; nenhum componente escreve cores
+  literais.
+- Alvos de toque com um mínimo de 44 px.
+- Diálogos próprios em vez de `alert`, `confirm` e `prompt`.
+- Escalas próprias passam de rótulos por extenso para chaves estáveis, com
+  migração automática.
+- A eficácia declarada passa a guardar também o momento em que foi declarada.
+- O ficheiro CSV exportado passa a incluir o formato e as avaliações de
+  eficácia.
+- A gravação local passa a acontecer também em modo online, para que um
+  encontro em curso sobreviva a uma falha de rede.
+
+### Corrigido
+
+- Um set em curso com jogos registados deixa de ser perdido na conversão de
+  dados antigos: passa a ser reconstruído como eventos.
+- A validação de sets manuais passa a respeitar o formato escolhido, em vez de
+  assumir sempre sets de 6 jogos.
+- A sequência do encontro deixa de poder divergir do marcador apresentado,
+  porque ambos são derivados da mesma fonte.
+- Interpolação de HTML escapada por omissão em toda a interface.
+
+### Migração a partir da 1.1
+
+Automática e sem ação do utilizador. Se existirem dados da versão 1.1 no mesmo
+navegador, são lidos da chave antiga de `localStorage` e convertidos: `opp` →
+`opponent`, formato numérico → identificador, `sets`/`games` → registo de
+eventos, `profile.ball` → `profile.balls`, eficácia em texto → objeto com
+momento, e escalas próprias por extenso → chaves curtas. Uma cópia JSON
+exportada pela versão 1.1 pode ser restaurada diretamente.
+
+---
+
+## [1.1.0] — 2025
+
+Versão anterior, num ficheiro HTML único. Preservada em
+`legacy/tennis-iq-v1.1.html`.
+
+### Adicionado
+
+- Competições: quatro pré-definidas, criação sem sair do formulário de novo
+  encontro, renomeação com propagação aos encontros, arquivo e reativação,
+  rejeição de nomes repetidos.
+- Lista de competições pendentes no novo encontro e na edição.
+
+---
+
+## [1.0.0] — 2025
+
+Primeira versão candidata a publicação.
+
+### Adicionado
+
+- Registo de encontros com marcador jogo a jogo e desfazer.
+- Avaliação do adversário em sete características mais bola desconfortável.
+- Recomendações táticas com 12 padrões e memória por adversário.
+- Revisão tática durante o encontro.
+- Painel de desempenho: taxa de vitória, piso, estilo, condições, horário.
+- Histórico com filtros, edição e eliminação de encontros.
+- Perfil próprio.
+- Exportação JSON e CSV, restauro de cópia.
+- Modo online opcional com Supabase e concorrência otimista.
