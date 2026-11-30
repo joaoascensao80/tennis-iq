@@ -51,7 +51,8 @@ function todayParts() {
 
 function newMatchForm(state) {
   const { date, time } = todayParts();
-  const names = [...new Set(state.matches.map((m) => m.opponent).filter(Boolean))];
+  // Inclui adversários criados sem encontro, não só os que já jogaram.
+  const names = [...new Set([...state.opponents.map((o) => o.name), ...state.matches.map((m) => m.opponent)].filter(Boolean))];
 
   return html`
     <form class="stack" data-action="match:create">
@@ -78,7 +79,7 @@ function newMatchForm(state) {
               field({
                 label: 'Adversário',
                 control:
-                  `<input id="f-opponent" type="text" list="known-names" required placeholder="Nome do adversário">` +
+                  `<input id="f-opponent" type="text" list="known-names" required placeholder="Nome do adversário" value="${esc(ui.prefillOpponent || '')}">` +
                   `<datalist id="known-names">${names.map((n) => `<option value="${esc(n)}">`).join('')}</datalist>`,
                 hint: 'Se já jogaste com ele, o perfil anterior é carregado automaticamente.',
               }),
@@ -517,9 +518,19 @@ export default {
 
       const state = api.state;
       const previous = state.matches.find((m) => nameKey(m.opponent) === nameKey(context.opponent));
-      const profile = previous
-        ? { ...previous.profile, checks: {}, inheritedFrom: previous.date, confirmedAt: '' }
-        : { ...state.draftProfile, inheritedFrom: '', confirmedAt: '' };
+      const record = state.opponents.find((o) => nameKey(o.name) === nameKey(context.opponent));
+      const assessed = (p) => p && Object.entries(p).some(([k, v]) => k !== 'balls' && v);
+
+      // Precedência: o perfil do último encontro, depois a ficha do
+      // adversário criada à parte, e só então o rascunho avulso.
+      let profile;
+      if (previous) {
+        profile = { ...previous.profile, inheritedFrom: previous.date, confirmedAt: '' };
+      } else if (assessed(record?.profile) || record?.profile?.balls?.length) {
+        profile = { ...record.profile, inheritedFrom: 'ficha', confirmedAt: '' };
+      } else {
+        profile = { ...state.draftProfile, inheritedFrom: '', confirmedAt: '' };
+      }
       delete profile.checks;
 
       api.update((draft) => {
@@ -530,6 +541,7 @@ export default {
         );
         draft.draftProfile = { balls: [], notes: '', observed: '', inheritedFrom: '', confirmedAt: '' };
       });
+      setUi({ prefillOpponent: '' });
       api.toast(
         previous
           ? 'Encontro criado. O perfil anterior foi carregado: confirma-o no aquecimento.'

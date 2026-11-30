@@ -69,7 +69,9 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-03 | Registar as bolas que o incomodam (seleção múltipla): alta, baixa, rápida, lenta, profunda, curta, com ângulo. | ✅ |
 | RF-04 | Registar observações em texto livre sobre o adversário. | ✅ |
 | RF-05 | Avaliar sem criar encontro, para preparação antecipada. | ✅ |
-| RF-06 | Ao criar um encontro contra um adversário já conhecido, carregar automaticamente o perfil do encontro anterior. | ✅ |
+| RF-05b | Criar um adversário sem encontro marcado, avaliá-lo com antecedência e guardar essa ficha. | ✅ |
+| RF-05c | Criar o encontro a partir da ficha de um adversário, com o nome já preenchido. | ✅ |
+| RF-06 | Ao criar um encontro contra um adversário já conhecido, carregar o perfil do encontro anterior; na falta dele, o da ficha do adversário. | ✅ |
 | RF-06b | O perfil carregado fica assinalado como por confirmar, com ação explícita para confirmar ou corrigir em campo. | ✅ |
 | RF-07 | Indicar quantas características estão avaliadas e distinguir plano provisório de plano completo. | ✅ |
 | RF-08 | Registar a mão dominante e ajustar a geometria das recomendações de serviço e direção. | ✅ |
@@ -104,7 +106,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | # | Requisito | Estado |
 | --- | --- | --- |
 | RF-30 | Criar um encontro com competição (obrigatória), adversário, data, hora, piso, condições e formato. | ✅ |
-| RF-31 | Suportar os formatos: 1 set, melhor de 3, melhor de 3 com super tie-break, melhor de 5, pro set de 8 jogos e treino. | ✅ |
+| RF-31 | Suportar os formatos: 1 set, melhor de 3, melhor de 3 com super tie-break, melhor de 5, pro set até 9 jogos (tie-break a 10 pontos, jogado a 8-8) e treino. | ✅ |
 | RF-32 | Registar o marcador **jogo a jogo**. É o modo predefinido e o único necessário. | ✅ |
 | RF-33 | Registar ponto a ponto com 0/15/30/40, iguais e vantagem, como modo opcional. **(M)** | ✅ |
 | RF-33b | No registo ao jogo, mostrar o set em curso em destaque e avisar quem serve para o set ou para o encontro. | ✅ |
@@ -217,7 +219,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 
 | # | Requisito | Estado |
 | --- | --- | --- |
-| RNF-01 | Funcionar num telemóvel, orientação vertical, com uma mão. | ✅ |
+| RNF-01 | Funcionar num telemóvel, orientação vertical, com uma mão, sem sobreposição de rótulos nem de campos em ecrãs estreitos. | ✅ |
 | RNF-02 | Alvos de toque com pelo menos 44 px. | ✅ |
 | RNF-03 | Funcionar sem rede durante um encontro. | ✅ (service worker + localStorage) |
 | RNF-04 | Instalável no ecrã principal. | ✅ |
@@ -234,7 +236,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 
 | # | Regra |
 | --- | --- |
-| RN-01 | Os únicos resultados de set possíveis são 6:0 a 6:4, 7:5 e 7:6 (8:0 a 8:6, 9:7 e 9:8 no pro set). Resultados como 7:0 ou 8:3 são recusados. |
+| RN-01 | Os únicos resultados de set possíveis são 6:0 a 6:4, 7:5 e 7:6. No pro set, 9:0 a 9:7 e 9:8. Resultados como 7:0, 8:3 ou 10:8 são recusados. |
 | RN-02 | O tie-break joga-se a 7 pontos com dois de diferença; o super tie-break do set decisivo, a 10. |
 | RN-03 | O serviço alterna a cada jogo; no tie-break, um ponto e depois de dois em dois. Um jogo ganho por quem recebe é um break; por quem serve, um serviço mantido. |
 | RN-04 | Só existe um encontro em curso de cada vez. |

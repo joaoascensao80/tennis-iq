@@ -97,8 +97,9 @@ export function ratingRow({ label, iconName, name, action, options, value, extra
 
 /** Grupo de etiquetas selecionaveis (seleção múltipla). */
 export function chipGroup({ action, options, selected = [], field = '' }) {
+  // Seleção múltipla muda de linha em vez de desaparecer para fora do ecrã.
   return html`
-    <div class="filterbar" role="group">
+    <div class="filterbar chip-wrap" role="group">
       ${raw(
         options
           .map(

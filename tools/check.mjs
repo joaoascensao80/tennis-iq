@@ -494,13 +494,36 @@ test('7:0 e outros resultados impossíveis são recusados', () => {
   }
 });
 
-test('o pro set usa a mesma regra deslocada para 8 jogos', () => {
-  const cfg = FORMATS.pro8;
-  assert.equal(setIsWon([8, 6], cfg), true);
-  assert.equal(setIsWon([9, 7], cfg), true);
-  assert.equal(setIsWon([9, 8], cfg), true);
-  assert.equal(setIsWon([8, 7], cfg), false);
-  assert.equal(setIsWon([6, 4], cfg), false, 'num pro set, 6:4 ainda não fecha');
+test('o pro set vai a 9 jogos com tie-break a 8-8', () => {
+  const cfg = FORMATS.pro9;
+  assert.equal(cfg.tiebreakAt, 8, 'tie-break jogado a 8-8');
+  assert.equal(cfg.tiebreakTo, 10, 'tie-break até 10 pontos');
+  for (const games of [[9, 0], [9, 5], [9, 7], [9, 8]]) {
+    assert.equal(setIsWon(games, cfg), true, `${games.join(':')} devia fechar o pro set`);
+  }
+  for (const games of [[8, 6], [8, 8], [10, 8], [10, 9], [6, 4]]) {
+    assert.equal(setIsWon(games, cfg), false, `${games.join(':')} não devia fechar o pro set`);
+  }
+});
+
+test('o pro set joga o tie-break a 8-8 e termina 9-8', () => {
+  const match = newMatch({ format: 'pro9' });
+  for (let i = 0; i < 8; i += 1) {
+    addGame(match, ME);
+    addGame(match, OPP);
+  }
+  let state = derive(match);
+  assert.ok(state.tiebreak, 'a 8-8 abre o tie-break');
+  assert.equal(state.tiebreakTarget, 10);
+
+  for (let i = 0; i < 10; i += 1) addPoint(match, ME);
+  state = derive(match);
+  assert.equal(state.complete, true);
+  assert.deepEqual(state.sets[0].games, [9, 8]);
+});
+
+test('o identificador antigo do pro set é convertido', () => {
+  assert.equal(normalizeMatch({ ...context, format: 'pro8' }).format, 'pro9');
 });
 
 test('a introdução manual recusa um set impossível', () => {
@@ -863,6 +886,58 @@ test('o registo ponto a ponto continua a produzir análise de pontos', () => {
   assert.equal(stats.hasTags, true);
   assert.equal(stats.me.firstServe.inRate, 100);
   assert.equal(stats.me.secondServe.played, 0);
+});
+
+/* --- Adversarios sem encontro marcado ------------------------------------ */
+
+test('pode criar-se e avaliar-se um adversário sem encontro', () => {
+  const state = normalizeState({});
+  const entry = ensureOpponent(state, 'Yigit');
+  assert.ok(entry.id);
+  assert.ok(entry.profile, 'a ficha nasce com um perfil vazio');
+
+  entry.profile.hand = 'Canhoto';
+  entry.profile.bh = 'Fraca';
+  entry.profile.balls = ['Alta'];
+
+  const saved = normalizeState(state);
+  const again = saved.opponents.find((o) => o.id === entry.id);
+  assert.equal(again.profile.hand, 'Canhoto');
+  assert.equal(again.profile.bh, 'Fraca');
+  assert.deepEqual(again.profile.balls, ['Alta']);
+});
+
+test('o motor usa a ficha de um adversário que ainda não se enfrentou', () => {
+  const state = baseState();
+  const entry = ensureOpponent(state, 'Yigit');
+  Object.assign(entry.profile, { hand: 'Canhoto', bh: 'Fraca' });
+
+  // O encontro é criado a partir da ficha, como faz a vista do encontro.
+  const match = createMatch(
+    { ...context, opponent: entry.name },
+    { profile: { ...entry.profile, inheritedFrom: 'ficha' }, opponentId: entry.id },
+  );
+  state.active = match;
+
+  const plan = buildPlan(buildContext(state, match), 3);
+  assert.equal(plan.plan[0].id, 'press-bh', 'a esquerda fraca da ficha aciona o plano');
+  assert.ok(plan.cautions.some((c) => c.id === 'lefty'), 'o canhoto da ficha aciona o aviso');
+  assert.equal(match.profile.inheritedFrom, 'ficha');
+  assert.equal(match.profile.confirmedAt, '', 'nasce por confirmar');
+});
+
+test('a ficha e os encontros partilham o mesmo identificador', () => {
+  const state = normalizeState({});
+  const entry = ensureOpponent(state, 'Yigit');
+  state.matches = [
+    normalizeMatch({ ...context, id: 'y1', opponent: 'yigit', result: 'V', feedback: { 'press-bh': 'Eficaz' } }),
+  ];
+  const normalized = normalizeState(state);
+  assert.equal(normalized.opponents.length, 1, 'não se cria uma segunda ficha');
+  assert.equal(normalized.matches[0].opponentId, entry.id);
+
+  const memory = buildMemory(normalized.matches, { id: entry.id, name: 'Yigit' });
+  assert.equal(memory.opponent['press-bh'].effective, 1);
 });
 
 /* --- Documentacao --------------------------------------------------------- */

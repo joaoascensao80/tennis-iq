@@ -5,6 +5,43 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.3.0] — 2026-11-30
+
+Primeira ronda de correções a partir de uso real no telemóvel, com a
+aplicação já publicada.
+
+### Corrigido
+
+- **Rótulos tapados pelas escalas no telemóvel.** Num ecrã estreito, o
+  controlo segmentado passava por cima do rótulo — «Consistência» aparecia
+  cortado. Abaixo de 560px as escalas passam a ocupar a largura toda, com o
+  rótulo por cima.
+- **Campos de data e hora sobrepostos.** O iOS dá largura intrínseca a esses
+  campos e eles transbordavam da coluna. Itens de grelha e campos de
+  formulário passam a poder encolher (`min-width: 0`).
+- **Etiquetas de seleção múltipla cortadas na margem.** As bolas que
+  incomodam o adversário mudam de linha em vez de saírem do ecrã.
+
+### Alterado
+
+- **Pro set passa a ser até 9 jogos**, com tie-break até 10 pontos jogado a
+  8-8: o set termina 9-8 e nunca passa dos 9 jogos. A validação de resultados
+  acompanha, e encontros gravados com o formato antigo são convertidos.
+
+### Adicionado
+
+- **Adversários sem encontro marcado.** No Histórico → Adversários pode
+  criar-se um adversário e avaliá-lo com antecedência. Essa ficha é o ponto
+  de partida do plano quando o encontro for marcado, e o botão «Criar
+  encontro» abre o formulário com o nome preenchido.
+- A precedência do perfil num encontro novo passa a ser: último encontro,
+  depois a ficha do adversário, depois o rascunho avulso. O aviso de
+  confirmação distingue as duas origens.
+
+As verificações automáticas passaram de 65 para 68.
+
+---
+
 ## [2.2.0] — 2026-11-30
 
 O registo em competição passa a ser ao jogo, não ao ponto, e a análise

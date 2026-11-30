@@ -253,25 +253,207 @@ function editForm(state, match) {
 
 /* --- Adversarios ---------------------------------------------------------- */
 
-function opponentsPanel(state) {
-  const list = opponents(state.matches);
-  if (!list.length) return empty('Os perfis aparecem depois de guardares encontros.', 'users');
+/**
+ * Diálogo de criação de um adversário, sem encontro associado.
+ * O identificador é permanente desde já, por isso a avaliação feita agora
+ * acompanha-o quando o encontro for marcado.
+ */
+function openOpponentDialog(api) {
+  const dialog = document.createElement('dialog');
+  dialog.innerHTML = html`
+    <form method="dialog">
+      <div class="dialog__head"><h2>Novo adversário</h2></div>
+      <div class="dialog__body">
+        <div class="field">
+          <label class="field__label" for="no-name">Nome</label>
+          <input id="no-name" maxlength="80" required placeholder="Ex.: Yigit" />
+          <span class="field__hint">Podes avaliá-lo já, mesmo sem encontro marcado.</span>
+          <span class="field__error" id="no-error" role="alert"></span>
+        </div>
+      </div>
+      <div class="dialog__foot">
+        <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
+        <button class="btn" value="ok">Criar</button>
+      </div>
+    </form>
+  `;
 
-  return list
+  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
+  dialog.querySelector('form').addEventListener('submit', (event) => {
+    const name = dialog.querySelector('#no-name').value.trim();
+    if (!name) {
+      event.preventDefault();
+      return;
+    }
+    if (api.state.opponents.some((o) => nameKey(o.name) === nameKey(name))) {
+      event.preventDefault();
+      dialog.querySelector('#no-error').textContent = 'Já existe um adversário com este nome.';
+      return;
+    }
+    dialog.dataset.created = name;
+  });
+
+  dialog.addEventListener('close', () => {
+    const name = dialog.dataset.created;
+    dialog.remove();
+    if (!name) return;
+    let id = '';
+    api.update((draft) => {
+      id = ensureOpponent(draft, name)?.id || '';
+    });
+    // Abre logo a avaliação: é para isso que se cria um adversário à parte.
+    setUi({ historyTab: 'opponents', editingOpponentId: id });
+    api.render();
+    api.toast(`${name} criado. Avalia o que já souberes.`);
+  });
+
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.querySelector('#no-name').focus();
+}
+
+/**
+ * Lista de adversários.
+ *
+ * Inclui os que ainda não têm encontros: pode criar-se e avaliar-se um
+ * adversário com antecedência, e esse perfil é o ponto de partida quando o
+ * encontro for marcado.
+ */
+function opponentsPanel(state) {
+  const played = opponents(state.matches);
+  const byId = new Map(played.filter((o) => o.id).map((o) => [o.id, o]));
+
+  // Junta o registo permanente com as estatísticas de quem já jogou.
+  const rows = state.opponents.map((entry) => {
+    const stats = byId.get(entry.id);
+    return {
+      id: entry.id,
+      name: entry.name,
+      // O perfil do último encontro tem precedência sobre o guardado na ficha.
+      profile: stats?.last?.profile?.fh || stats?.last?.profile?.bh ? stats.last.profile : entry.profile || {},
+      saved: entry.profile || {},
+      matches: stats?.matches || [],
+      wins: stats?.wins || 0,
+      losses: stats?.losses || 0,
+    };
+  });
+
+  // Adversários que existam só em encontros antigos sem ficha.
+  for (const entry of played) {
+    if (!entry.id || state.opponents.some((o) => o.id === entry.id)) continue;
+    rows.push({ ...entry, saved: {}, profile: entry.profile || {} });
+  }
+
+  rows.sort((a, b) => b.matches.length - a.matches.length || a.name.localeCompare(b.name, 'pt'));
+
+  const newButton = `<button class="btn btn--block" data-action="history:newOpponent">
+      ${icon('plus')} Novo adversário
+    </button>`;
+
+  if (!rows.length) {
+    return (
+      card({
+        title: 'Adversários',
+        iconName: 'users',
+        body:
+          '<p class="small muted" style="margin-bottom:var(--space-3)">' +
+          'Ainda não há adversários. Podes criar um agora e avaliá-lo antes de haver encontro marcado.</p>' +
+          newButton,
+      })
+    );
+  }
+
+  const cards = rows
     .map((entry) => {
+      const editing = ui.editingOpponentId === entry.id;
       const traits = OPPONENT_TRAITS.filter((t) => entry.profile?.[t.key])
         .map((t) => `<span class="pill">${esc(t.label)}: ${esc(entry.profile[t.key])}</span>`)
         .join('');
+      const hand = entry.profile?.hand ? `<span class="pill pill--neutral">${esc(entry.profile.hand)}</span>` : '';
+      const balls = (entry.profile?.balls || [])
+        .map((b) => `<span class="pill pill--neutral">${esc(b)}</span>`)
+        .join('');
+
+      const assessment = editing
+        ? html`
+            <div style="margin-top:var(--space-3)">
+              ${raw(
+                ratingRow({
+                  label: 'Mão dominante',
+                  iconName: 'racket',
+                  name: 'hand',
+                  action: 'history:opponentRate',
+                  options: HANDS,
+                  value: entry.saved.hand || '',
+                  extra: { id: entry.id },
+                }),
+              )}
+              ${raw(
+                OPPONENT_TRAITS.map((trait) =>
+                  ratingRow({
+                    label: trait.label,
+                    iconName: trait.icon,
+                    name: trait.key,
+                    action: 'history:opponentRate',
+                    options: trait.scale,
+                    value: entry.saved[trait.key] || '',
+                    extra: { id: entry.id },
+                  }),
+                ).join(''),
+              )}
+              <div class="field" style="margin-top:var(--space-3)">
+                <span class="field__label">Bolas que o incomodam</span>
+                ${raw(
+                  chipGroup({
+                    action: 'history:opponentBall',
+                    options: UNCOMFORTABLE_BALLS,
+                    selected: entry.saved.balls || [],
+                    field: entry.id,
+                  }),
+                )}
+              </div>
+              ${raw(
+                field({
+                  label: 'Observações',
+                  control:
+                    `<textarea data-input="history:opponentNotes" data-id="${esc(entry.id)}" ` +
+                    `placeholder="Ex.: canhoto, recua muito na resposta.">${esc(entry.saved.notes || '')}</textarea>`,
+                }),
+              )}
+              <button class="btn btn--block" style="margin-top:var(--space-2)" data-action="history:closeOpponent">
+                ${raw(icon('check'))} Concluir avaliação
+              </button>
+            </div>
+          `
+        : '';
+
       return card({
         title: entry.name,
         iconName: 'users',
-        hint: `${entry.wins}V / ${entry.losses}D`,
-        body:
-          `<div class="pill-group" style="margin-bottom:var(--space-3)">${traits || '<span class="pill">Sem perfil</span>'}</div>` +
-          `<div class="list">${entry.matches.map((m) => matchRow(m)).join('')}</div>`,
+        hint: entry.matches.length ? `${entry.wins}V / ${entry.losses}D` : 'sem encontros',
+        body: html`
+          <div class="pill-group" style="margin-bottom:var(--space-3)">
+            ${raw(hand)}${raw(traits)}${raw(balls)}
+            ${!hand && !traits && !balls ? raw('<span class="pill">Por avaliar</span>') : ''}
+          </div>
+          <div class="row">
+            <button class="btn btn--ghost btn--sm grow" data-action="history:editOpponent" data-id="${entry.id}">
+              ${raw(icon('edit'))} ${editing ? 'Fechar' : 'Avaliar'}
+            </button>
+            <button class="btn btn--ghost btn--sm grow" data-action="history:matchWith" data-id="${entry.id}">
+              ${raw(icon('plus'))} Criar encontro
+            </button>
+          </div>
+          ${raw(assessment)}
+          ${entry.matches.length
+            ? raw(`<div class="list" style="margin-top:var(--space-3)">${entry.matches.map((m) => matchRow(m)).join('')}</div>`)
+            : ''}
+        `,
       });
     })
     .join('');
+
+  return cards + newButton;
 }
 
 function headToHead(matches) {
@@ -432,6 +614,57 @@ export default {
   },
 
   actions: {
+    'history:newOpponent': (el, event, api) => openOpponentDialog(api),
+
+    'history:editOpponent': (el, event, api) => {
+      const id = el.dataset.id;
+      setUi({ editingOpponentId: ui.editingOpponentId === id ? null : id });
+      api.render();
+    },
+    'history:closeOpponent': (el, event, api) => {
+      setUi({ editingOpponentId: null });
+      api.render();
+    },
+    'history:opponentRate': (el, event, api) => {
+      const { field: key, value, id } = el.dataset;
+      api.update((draft) => {
+        const entry = draft.opponents.find((o) => o.id === id);
+        if (!entry) return;
+        entry.profile ||= {};
+        entry.profile[key] = entry.profile[key] === value ? '' : value;
+      });
+    },
+    'history:opponentBall': (el, event, api) => {
+      const { value, field: id } = el.dataset;
+      api.update((draft) => {
+        const entry = draft.opponents.find((o) => o.id === id);
+        if (!entry) return;
+        entry.profile ||= {};
+        entry.profile.balls = Array.isArray(entry.profile.balls) ? entry.profile.balls : [];
+        const index = entry.profile.balls.indexOf(value);
+        if (index === -1) entry.profile.balls.push(value);
+        else entry.profile.balls.splice(index, 1);
+      });
+    },
+    'history:opponentNotes': (el, event, api) => {
+      const id = el.dataset.id;
+      api.update(
+        (draft) => {
+          const entry = draft.opponents.find((o) => o.id === id);
+          if (entry) {
+            entry.profile ||= {};
+            entry.profile.notes = el.value;
+          }
+        },
+        { silent: true },
+      );
+    },
+    'history:matchWith': (el, event, api) => {
+      const entry = api.state.opponents.find((o) => o.id === el.dataset.id);
+      setUi({ prefillOpponent: entry?.name || '' });
+      api.go('match');
+    },
+
     'history:tab': (el, event, api) => {
       setUi({ historyTab: el.dataset.value, openMatchId: null });
       api.render();

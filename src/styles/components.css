@@ -1220,3 +1220,70 @@ details > summary {
   border-radius: var(--radius-pill);
   background: linear-gradient(90deg, var(--green-600), var(--lime-500));
 }
+
+/* ---------------------------------------------------------------------------
+   Correções de largura em ecrãs estreitos
+   ---------------------------------------------------------------------------
+   Num telemóvel, um item de grelha ou de flex tem `min-width: auto`, o que o
+   deixa crescer acima da coluna quando o conteúdo não encolhe — é o que fazia
+   o controlo segmentado passar por cima do rótulo ("Consistência" tapado) e
+   os campos de data e hora sobreporem-se. A correção é dizer explicitamente
+   que podem encolher.
+--------------------------------------------------------------------------- */
+
+.grid > *,
+.row > *,
+.rating-row > *,
+.field,
+.versus,
+.meter {
+  min-width: 0;
+}
+
+input,
+select,
+textarea {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* O iOS dá largura intrínseca aos seletores de data e hora: sem isto,
+   transbordam da coluna. */
+input[type="date"],
+input[type="time"] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  display: block;
+}
+
+.segmented {
+  min-width: 0;
+}
+.segmented__btn {
+  min-width: 0;
+  padding-inline: 2px;
+}
+
+/* Abaixo de 560px as escalas passam sempre a ocupar a largura toda. O rótulo
+   fica por cima do controlo em vez de disputar a mesma linha com ele. */
+@media (max-width: 560px) {
+  .rating-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    padding: var(--space-3) 0;
+  }
+  .segmented__btn {
+    font-size: var(--text-xs);
+    padding-inline: var(--space-1);
+  }
+}
+
+/* Grupos de etiquetas de seleção múltipla passam a mudar de linha, em vez de
+   desaparecerem para fora do ecrã. */
+.chip-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  overflow: visible;
+}

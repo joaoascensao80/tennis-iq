@@ -1,6 +1,6 @@
 {
   "name": "tennis-iq",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "description": "Registo de encontros e motor de decisao tatica para tenis amador de competicao.",
   "type": "module",

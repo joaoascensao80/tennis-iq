@@ -22,6 +22,10 @@ export const ui = {
   openMatchId: null,
   /** Histórico: encontro em edição */
   editingId: null,
+  /** Histórico: adversário em avaliação na lista de adversários */
+  editingOpponentId: null,
+  /** Encontro: nome a pré-preencher no formulário de novo encontro */
+  prefillOpponent: '',
   /** Tática: mostrar regras não aplicáveis */
   showExcluded: false,
   /** Encontro: etiqueta pendente para o próximo ponto */

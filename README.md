@@ -6,7 +6,7 @@ Aplicação pessoal para ténis amador de competição: avaliar o adversário no
 aquecimento, obter um plano de jogo concreto, registar o encontro ponto a
 ponto e aprender, encontro a encontro, o que funciona contra quem.
 
-Versão 2.2.0 · aplicação web estática · sem dependências · português de Portugal.
+Versão 2.3.0 · aplicação web estática · sem dependências · português de Portugal.
 
 ---
 
@@ -25,7 +25,7 @@ tática. Tie-break e super tie-break tratados sozinhos; desfazer exato. Valida
 cada hipótese em campo: o que resultou fica, o que não resultou sai do plano.
 
 Formatos: 1 set, melhor de 3, melhor de 3 com super tie-break, melhor de 5,
-pro set de 8 jogos e treino. Quem quiser mais detalhe pode ligar o registo
+pro set até 9 jogos e treino. Quem quiser mais detalhe pode ligar o registo
 ponto a ponto, com etiquetas por ponto e 1.º/2.º serviço.
 
 **Depois.** Histórico por adversário, piso, condições, horário e competição,

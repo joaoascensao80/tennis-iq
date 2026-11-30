@@ -64,14 +64,16 @@ export function setIsWon(games, cfg) {
   if (cfg.finalSet === 'none') return false;
 
   const target = cfg.gamesPerSet;
+  const tb = cfg.tiebreakAt;
   const [high, low] = a > b ? [a, b] : [b, a];
 
-  // 6:0 a 6:4 (dois ou mais jogos de diferenca, sem chegar ao tie-break)
+  // Chegou ao alvo com dois ou mais jogos de diferenca: 6:0 a 6:4, 9:0 a 9:7.
   if (high === target && low <= target - 2) return true;
-  // 7:5
-  if (high === target + 1 && low === target - 1) return true;
-  // 7:6, decidido no tie-break
-  if (high === target + 1 && low === target) return true;
+  // Mais um jogo quando o tie-break so chega ao alvo: 7:5 no set normal.
+  if (tb === target && high === target + 1 && low === target - 1) return true;
+  // Decidido no tie-break: 7:6 no set normal, 9:8 no pro set que joga o
+  // tie-break a 8-8.
+  if (high === tb + 1 && low === tb) return true;
   return false;
 }
 

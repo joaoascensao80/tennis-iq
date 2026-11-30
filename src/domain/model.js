@@ -51,13 +51,15 @@ export const FORMATS = {
     tiebreakTo: 7,
     finalSet: 'tiebreak',
   },
-  pro8: {
-    id: 'pro8',
-    label: 'Pro set (8 jogos)',
+  pro9: {
+    id: 'pro9',
+    label: 'Pro set (até 9 jogos)',
     setsToWin: 1,
-    gamesPerSet: 8,
+    // Ganha quem chegar a 9 jogos com dois de diferença. A 8-8 decide-se por
+    // tie-break até 10 pontos e o set termina 9-8: nunca passa dos 9 jogos.
+    gamesPerSet: 9,
     tiebreakAt: 8,
-    tiebreakTo: 7,
+    tiebreakTo: 10,
     finalSet: 'tiebreak',
   },
   training: {
@@ -252,9 +254,15 @@ export function ensureOpponent(state, name) {
   state.opponents ||= [];
   let entry = state.opponents.find((o) => nameKey(o.name) === nameKey(clean));
   if (!entry) {
-    entry = { id: newId('o'), name: clean, createdAt: new Date().toISOString() };
+    entry = {
+      id: newId('o'),
+      name: clean,
+      createdAt: new Date().toISOString(),
+      profile: emptyOpponentProfile(),
+    };
     state.opponents.push(entry);
   }
+  entry.profile ||= emptyOpponentProfile();
   return entry;
 }
 
@@ -295,7 +303,14 @@ export function normalizeState(input) {
   state.opponents = Array.isArray(input?.opponents)
     ? input.opponents
         .filter((o) => o && o.name)
-        .map((o) => ({ id: o.id || newId('o'), name: String(o.name), createdAt: o.createdAt || '' }))
+        .map((o) => ({
+          id: o.id || newId('o'),
+          name: String(o.name),
+          createdAt: o.createdAt || '',
+          // Perfil guardado no adversário: serve de ponto de partida para um
+          // encontro novo mesmo que nunca se tenha jogado com ele.
+          profile: { ...emptyOpponentProfile(), ...(o.profile || {}) },
+        }))
     : [];
   for (const match of [...state.matches, ...(state.active ? [state.active] : [])]) {
     const entry = ensureOpponent(state, match.opponent);
@@ -344,6 +359,8 @@ export function normalizeMatch(input) {
   if (typeof match.format === 'number') {
     match.format = match.format === 2 ? 'bo3' : match.format === 1 ? 'set1' : 'training';
   }
+  // O pro set passou a ser até 9 jogos; o identificador antigo é convertido.
+  if (match.format === 'pro8') match.format = 'pro9';
   if (!FORMATS[match.format]) match.format = DEFAULT_FORMAT;
 
   match.profile = { ...emptyOpponentProfile(), ...(match.profile || {}) };

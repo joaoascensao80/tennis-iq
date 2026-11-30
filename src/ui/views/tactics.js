@@ -62,7 +62,10 @@ function inheritedBanner(state) {
   return html`
     <div class="card" style="border-left:4px solid var(--clay-500)">
       <p class="small" style="margin-bottom:var(--space-3)">
-        Este perfil foi carregado do encontro de <b>${formatDate(profile.inheritedFrom)}</b>.
+        Este perfil foi carregado
+        ${profile.inheritedFrom === 'ficha'
+          ? 'da ficha do adversário'
+          : raw(`do encontro de <b>${esc(formatDate(profile.inheritedFrom))}</b>`)}.
         Confirma-o no aquecimento ou corrige o que estiver diferente.
       </p>
       <div class="row">
