@@ -141,6 +141,9 @@ const api = {
   flush,
 };
 
+/** Elementos cujo clique pertence ao navegador, não a uma ação da vista. */
+const FORM_CONTROLS = new Set(['SELECT', 'INPUT', 'TEXTAREA', 'OPTION']);
+
 function dispatch(event) {
   const el = event.target.closest('[data-action]');
   // Um <form data-action> e tratado pelo listener de `submit`. Sem esta
@@ -160,7 +163,14 @@ function dispatch(event) {
    ------------------------------------------------------------------------- */
 
 export function start() {
-  document.addEventListener('click', dispatch);
+  // Um clique num campo de formulário não é uma ação: se o fosse, tocar num
+  // <select> correria o handler, que redesenha a vista e destrói o elemento
+  // antes de a lista chegar a abrir. Esses casos tratam-se em `change`.
+  document.addEventListener('click', (event) => {
+    const el = event.target.closest('[data-action]');
+    if (el && FORM_CONTROLS.has(el.tagName)) return;
+    dispatch(event);
+  });
   document.addEventListener('change', (event) => {
     const el = event.target.closest('[data-action]');
     if (!el || el.tagName === 'BUTTON') return;

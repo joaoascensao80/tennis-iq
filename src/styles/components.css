@@ -300,8 +300,11 @@
 .field {
   display: block;
 }
-.field + .field {
-  margin-top: var(--space-3);
+.field + .field,
+.field + .grid,
+.grid + .field,
+.grid + .grid {
+  margin-top: var(--space-4);
 }
 .field__label {
   display: block;
@@ -1279,6 +1282,31 @@ input[type="time"] {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);
     padding: var(--space-3) 0;
+  }
+
+  /* Com tudo em coluna, o espaçamento de ecrã largo deixa os campos colados
+     uns aos outros. Em telemóvel dá-se-lhes mais respiro. */
+  .grid {
+    gap: var(--space-5);
+  }
+  .field + .field,
+  .field + .grid,
+  .grid + .field,
+  .grid + .grid {
+    margin-top: var(--space-5);
+  }
+  .card {
+    padding: var(--space-5) var(--space-4);
+  }
+  .stack > * + * {
+    margin-top: var(--space-5);
+  }
+  .field__label {
+    margin-bottom: var(--space-2);
+  }
+  .field__hint,
+  .field__error {
+    margin-top: var(--space-2);
   }
   .segmented__btn {
     font-size: var(--text-xs);

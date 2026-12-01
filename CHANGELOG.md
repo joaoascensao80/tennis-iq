@@ -5,6 +5,33 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.5.1] — 2026-12-01
+
+### Corrigido
+
+- **As listas pendentes não abriam no telemóvel.** Um clique num `<select>`
+  subia até ao despachante de ações, que corria o handler do próprio campo e
+  redesenhava a vista — o elemento era substituído antes de a lista chegar a
+  abrir. Cliques em campos de formulário deixam de ser tratados como ações;
+  continuam a ser tratados no evento `change`, como sempre foram.
+- **Campos colados uns aos outros no telemóvel.** Com tudo empilhado numa
+  coluna, o espaçamento pensado para ecrã largo ficava apertado. Em ecrãs
+  estreitos aumenta o espaço entre campos, entre cartões e à volta dos
+  rótulos. Faltava também espaço entre um campo e a grelha seguinte, em
+  qualquer tamanho de ecrã.
+- **Editar um encontro guardado parecia não funcionar.** Ao tocar num
+  encontro no fundo da lista, o painel de detalhe abria no topo da página e
+  nada parecia acontecer. O painel passa a ser trazido à vista, e o botão diz
+  agora «Editar resultado».
+
+### Alterado
+
+- O formulário de edição mostra o resultado atual e explica que ele sai do
+  marcador e do motivo de fim: para corrigir uma vitória ou uma derrota,
+  corrigem-se os sets.
+
+---
+
 ## [2.5.0] — 2026-12-01
 
 Sincronização entre dispositivos, configurável sem tocar no código.

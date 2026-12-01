@@ -97,6 +97,7 @@ function matchDetail(state, match) {
     .join('');
 
   return card({
+    id: 'match-detail',
     title: match.opponent,
     iconName: 'users',
     body: html`
@@ -121,7 +122,7 @@ function matchDetail(state, match) {
       <p class="small">${match.notes || 'Sem notas.'}</p>
       ${match.profile?.observed ? raw(`<h3>Observações em jogo</h3><p class="small">${esc(match.profile.observed)}</p>`) : ''}
       <div class="row" style="margin-top:var(--space-4)">
-        <button class="btn btn--ghost grow" data-action="history:edit" data-id="${match.id}">${raw(icon('edit'))} Editar</button>
+        <button class="btn btn--ghost grow" data-action="history:edit" data-id="${match.id}">${raw(icon('edit'))} Editar resultado</button>
         <button class="btn btn--danger grow" data-action="history:delete" data-id="${match.id}">${raw(icon('trash'))} Eliminar</button>
         <button class="btn btn--ghost grow" data-action="history:close">Fechar</button>
       </div>
@@ -192,6 +193,15 @@ function editForm(state, match) {
                 }),
               )}
             </div>
+            ${raw(
+              field({
+                label: 'Resultado',
+                control:
+                  `<p class="pill ${match.result === RESULTS.WIN ? 'pill--good' : match.result === RESULTS.LOSS ? 'pill--bad' : ''}">` +
+                  `${match.result === RESULTS.WIN ? 'Vitória' : match.result === RESULTS.LOSS ? 'Derrota' : 'Inconclusivo'}</p>`,
+                hint: 'Não se escolhe à mão: sai do marcador abaixo e do motivo de fim. Para corrigir uma vitória ou uma derrota, corrige os sets.',
+              }),
+            )}
             ${raw(
               field({
                 label: 'Sets',
@@ -626,6 +636,15 @@ export default {
 
       ${raw(dataCard())}
     `;
+  },
+
+  afterRender(root) {
+    // Sem isto, tocar num encontro no fundo da lista abre o detalhe lá em
+    // cima e parece que não aconteceu nada.
+    const target = ui.editingId ? root : root.querySelector('#match-detail');
+    if (!target) return;
+    if (ui.editingId) window.scrollTo({ top: 0, behavior: 'smooth' });
+    else target.scrollIntoView({ block: 'start', behavior: 'smooth' });
   },
 
   actions: {
