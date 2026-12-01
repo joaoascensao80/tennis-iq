@@ -84,11 +84,11 @@ export function segmented({ name, action, options, value, extra = {}, variant = 
 
 /** Linha de avaliacao: rotulo com icone + controlo segmentado. */
 export function ratingRow({ label, iconName, name, action, options, value, extra }) {
-  // Escalas ou rotulos longos passam a ocupar a largura toda, em vez de
-  // ficarem truncados ou partidos a meio da palavra.
-  const stack = options.some((option) => option.length > 9) || label.length > 12;
+  // O alinhamento e decidido no CSS, por largura de ecra, e nao pelo
+  // comprimento do rotulo: misturar os dois dava linhas umas ao lado e
+  // outras por baixo na mesma lista, o que parecia desarranjo.
   return html`
-    <div class="rating-row ${stack ? 'rating-row--stack' : ''}">
+    <div class="rating-row">
       <span class="rating-row__label">${iconName ? raw(icon(iconName)) : ''}${label}</span>
       ${raw(segmented({ name, action, options, value, extra }))}
     </div>

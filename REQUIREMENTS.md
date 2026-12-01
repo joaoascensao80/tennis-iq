@@ -71,6 +71,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-05 | Avaliar sem criar encontro, para preparação antecipada. | ✅ |
 | RF-05b | Criar um adversário sem encontro marcado, avaliá-lo com antecedência e guardar essa ficha. Acessível tanto na Tática como no Histórico. | ✅ |
 | RF-05c | Criar o encontro a partir da ficha de um adversário, com o nome já preenchido. | ✅ |
+| RF-05d | Gravar a avaliação explicitamente, com dois caminhos: gravar e avançar para encontro, ou gravar sem encontro. | ✅ |
 | RF-06 | Ao criar um encontro contra um adversário já conhecido, carregar o perfil do encontro anterior; na falta dele, o da ficha do adversário. | ✅ |
 | RF-06b | O perfil carregado fica assinalado como por confirmar, com ação explícita para confirmar ou corrigir em campo. | ✅ |
 | RF-07 | Indicar quantas características estão avaliadas e distinguir plano provisório de plano completo. | ✅ |
@@ -260,7 +261,7 @@ Derivados dos mockups em `docs/mockups/`.
 
 | # | Requisito | Estado |
 | --- | --- | --- |
-| RI-01 | Cabeçalho verde escuro com título em serifa e itálico de destaque. | ✅ |
+| RI-01 | Cabeçalho verde escuro com título em destaque e itálico de ênfase. Os mockups usavam serifa; por pedido, passou a uma sans de display do sistema, mais contemporânea. | ✅ |
 | RI-02 | Fundo creme, cartões brancos com cantos arredondados. | ✅ |
 | RI-03 | Lima para destaque positivo, terracota para o adversário e para a derrota. | ✅ |
 | RI-04 | Barra de separadores inferior com quatro áreas: Dashboard, Tática, Encontro, Histórico. | ✅ |

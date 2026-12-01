@@ -5,6 +5,28 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.8.0] — 2026-12-01
+
+### Alterado
+
+- **Tipografia dos títulos.** Deixa de ser serifa e passa a usar o corte de
+  display da sans do sistema, com peso 800 e aperto negativo. Continua sem
+  descarregar nada, pelo que o arranque e o modo offline não mudam.
+- **Escalas de avaliação com alinhamento consistente.** O alinhamento era
+  decidido em JavaScript pelo comprimento do rótulo, o que punha «Mão
+  dominante» e «Deslocação lateral» por baixo do rótulo enquanto «Direita» e
+  «Rede» ficavam ao lado — na mesma lista. Passa a ser decidido só pela
+  largura do ecrã: todas em linha acima de 560px, todas empilhadas abaixo.
+
+### Adicionado
+
+- **Dois botões para gravar uma avaliação**, no fim da Tática: *Gravar e
+  avançar para encontro* e *Gravar sem encontro*. Numa avaliação avulsa
+  pedem o nome do adversário; com uma ficha escolhida confirmam e seguem.
+  Ficam desativados até haver alguma coisa avaliada.
+
+---
+
 ## [2.7.0] — 2026-12-01
 
 ### Corrigido

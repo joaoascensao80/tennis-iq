@@ -279,9 +279,11 @@ Todas as cores, espaços, raios e tipos vivem em `src/styles/tokens.css`.
 Nenhum componente escreve um valor de cor literal. O tema escuro é uma
 redefinição das mesmas variáveis, seguindo o sistema por omissão.
 
-A tipografia usa pilhas do sistema (`ui-serif, Georgia` para os títulos),
-para a aplicação abrir instantaneamente e funcionar sem rede. Trocar por
-Fraunces ou Playfair Display é uma alteração de uma linha em `tokens.css`.
+A tipografia usa pilhas do sistema, para a aplicação abrir instantaneamente e
+funcionar sem rede. Os títulos usam o corte de display da sans do sistema —
+SF Pro Display no iOS, Segoe UI Variable no Windows — com peso 800 e aperto
+negativo, que é de onde vem o aspeto contemporâneo. Servir um tipo próprio é
+uma alteração de uma linha em `tokens.css` mais o ficheiro woff2.
 
 Alvos de toque com um mínimo de 44 px, porque a aplicação é usada entre
 pontos, de pé, com uma mão.
@@ -378,6 +380,7 @@ TennisIQ/
 | Catálogo separado da aritmética | Regras embebidas no motor | Permite rever as regras sem ler código. |
 | Rotas por fragmento | Rotas por caminho | Funciona em qualquer alojamento estático sem reescritas. |
 | Tipos do sistema | Google Fonts | Arranque instantâneo e funcionamento sem rede. |
+| Alinhamento das escalas decidido no CSS | Heurística em JS pelo comprimento do rótulo | A heurística dava linhas umas ao lado e outras por baixo na mesma lista. |
 | Resultado derivado do marcador | Resultado escolhido à mão | Impede encontros incoerentes; o motivo de fim cobre desistências. |
 | Identificador permanente de adversário | Agrupar por nome | Renomear deixa de partir histórico e memória. |
 | Dados fictícios marcados, não substitutos | Demonstração a apagar os dados reais | Permite experimentar sem risco e remover só o que é fictício. |

@@ -69,9 +69,17 @@
   --warning-soft: #f7ead0;
 
   /* Tipografia */
-  --font-display: ui-serif, Georgia, "Iowan Old Style", "Times New Roman", serif;
+  /* Títulos: a sans do sistema no seu corte de display — SF Pro Display no
+     iOS, Segoe UI Variable no Windows. Dá o aspeto contemporâneo sem
+     descarregar nada, o que mantém o arranque instantâneo e o modo offline.
+     Para um tipo próprio, basta trocar esta linha e servir o ficheiro. */
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display",
+    "Segoe UI Variable Display", "Segoe UI", Inter, system-ui, sans-serif;
   --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-numeric: var(--font-body);
+  /* Os títulos ganham peso e aperto em vez da diferença de serifa. */
+  --display-weight: 800;
+  --display-tracking: -0.035em;
 
   --text-xs: 0.75rem;
   --text-sm: 0.8125rem;

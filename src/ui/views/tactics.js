@@ -76,26 +76,43 @@ function targetPicker(state) {
               : 'Escolhe um adversário para a avaliação ficar guardada, ou cria um novo.',
         }),
       )}
+      <button class="btn btn--ghost btn--sm btn--block" data-action="tactics:newOpponent">
+        ${raw(icon('plus'))} Novo adversário
+      </button>
+    `,
+  });
+}
+
+/**
+ * Os dois caminhos depois de avaliar.
+ *
+ * Numa avaliação avulsa pede-se primeiro o nome; com um adversário escolhido
+ * a avaliação já está na ficha dele e os botões apenas confirmam e seguem.
+ */
+function saveActions(state) {
+  if (state.active) return '';
+  const target = assessmentTarget(state);
+  const pronto = hasAssessment(target.profile);
+
+  return card({
+    title: 'Guardar a avaliação',
+    iconName: 'check',
+    body: html`
       <div class="row">
-        <button class="btn btn--ghost btn--sm grow" data-action="tactics:newOpponent">
-          ${raw(icon('plus'))} Novo adversário
+        <button class="btn grow" data-action="tactics:saveAndMatch" ${pronto ? '' : 'disabled'}>
+          ${raw(icon('ball'))} Gravar e avançar para encontro
         </button>
-        ${target.kind === 'opponent'
-          ? raw(
-              `<button class="btn btn--ghost btn--sm grow" data-action="tactics:matchWith">${icon('ball')} Criar encontro</button>`,
-            )
-          : ''}
+        <button class="btn btn--ghost grow" data-action="tactics:saveOnly" ${pronto ? '' : 'disabled'}>
+          ${raw(icon('check'))} Gravar sem encontro
+        </button>
       </div>
-      ${target.kind === 'draft' && hasAssessment(target.profile)
-        ? raw(
-            `<button class="btn btn--block" style="margin-top:var(--space-3)" data-action="tactics:saveDraft">` +
-              `${icon('check')} Guardar esta avaliação numa ficha</button>` +
-              `<span class="field__hint">Caso contrário perde-se ao sair: a avaliação avulsa não fica gravada.</span>`,
-          )
-        : ''}
-      ${target.kind === 'opponent'
-        ? raw('<p class="field__hint">Guarda-se sozinho enquanto avalias. Não há botão de gravar.</p>')
-        : ''}
+      <span class="field__hint">
+        ${pronto
+          ? target.kind === 'opponent'
+            ? `A avaliação está a ser guardada na ficha de ${target.name} à medida que avalias. Os botões servem para confirmar e seguir.`
+            : 'Vais escolher o nome do adversário a seguir; a avaliação fica guardada na ficha dele.'
+          : 'Avalia pelo menos uma característica para poder gravar.'}
+      </span>
     `,
   });
 }
@@ -281,6 +298,42 @@ function reasoningCard(plan, showExcluded) {
 
 /* --- Vista ---------------------------------------------------------------- */
 
+/**
+ * Grava a avaliação e, se pedido, segue para o formulário do encontro.
+ * Numa avaliação avulsa pede primeiro o nome do adversário.
+ */
+function saveAssessment(api, goToMatch) {
+  const target = assessmentTarget(api.state);
+
+  const finish = (name) => {
+    if (goToMatch) {
+      setUi({ prefillOpponent: name });
+      api.go('match');
+      api.toast(`Avaliação de ${name} guardada. Preenche o contexto do encontro.`);
+    } else {
+      api.render();
+      api.toast(`Avaliação de ${name} guardada na ficha dele.`);
+    }
+  };
+
+  if (target.kind === 'opponent') {
+    finish(target.name);
+    return;
+  }
+
+  openOpponentDialog(api, (id, name) => {
+    api.update((draft) => {
+      const entry = draft.opponents.find((o) => o.id === id);
+      if (!entry) return;
+      // A avaliação avulsa passa a ser a ficha dele, e o rascunho limpa-se.
+      entry.profile = { ...draft.draftProfile };
+      draft.draftProfile = { balls: [], notes: '', observed: '', inheritedFrom: '', confirmedAt: '' };
+    });
+    setUi({ assessingOpponentId: id });
+    finish(name);
+  });
+}
+
 export default {
   id: 'tactics',
   tab: 'Tática',
@@ -309,6 +362,7 @@ export default {
       ${raw(targetPicker(state))}
       ${raw(inheritedBanner(state))}
       ${raw(assessmentCard(state))}
+      ${raw(saveActions(state))}
       ${raw(planCard(plan.plan))}
       ${plan.cautions.length
         ? raw(
@@ -412,20 +466,8 @@ export default {
       api.render();
     },
 
-    'tactics:saveDraft': (el, event, api) => {
-      openOpponentDialog(api, (id, name) => {
-        api.update((draft) => {
-          const entry = draft.opponents.find((o) => o.id === id);
-          if (!entry) return;
-          // A avaliação avulsa passa a ser a ficha dele, e o rascunho limpa-se.
-          entry.profile = { ...draft.draftProfile };
-          draft.draftProfile = { balls: [], notes: '', observed: '', inheritedFrom: '', confirmedAt: '' };
-        });
-        setUi({ assessingOpponentId: id });
-        api.render();
-        api.toast(`Avaliação guardada na ficha de ${name}.`);
-      });
-    },
+    'tactics:saveOnly': (el, event, api) => saveAssessment(api, false),
+    'tactics:saveAndMatch': (el, event, api) => saveAssessment(api, true),
 
     'tactics:newOpponent': (el, event, api) => {
       openOpponentDialog(api, (id, name) => {

@@ -15,7 +15,7 @@
  * Ao publicar uma versao nova, alterar CACHE.
  */
 
-const CACHE = 'tennisiq-v2.7.0';
+const CACHE = 'tennisiq-v2.8.0';
 
 const SHELL = [
   '/',
