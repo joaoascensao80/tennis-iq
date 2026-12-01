@@ -5,6 +5,32 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.5.0] — 2026-12-01
+
+Sincronização entre dispositivos, configurável sem tocar no código.
+
+### Adicionado
+
+- **Ligar a sincronização a partir da aplicação.** Em Configuração passa a
+  haver um campo para o URL e a chave pública do projeto Supabase. Fica
+  guardado no dispositivo, não no repositório — o que importa agora que o
+  repositório é público — e dispensa publicar de novo para ligar um
+  dispositivo. O `config.js` continua a funcionar e tem menor precedência.
+- Validação da configuração: recusa um URL que não seja de um projeto
+  Supabase e recusa chaves secretas (`service_role`, `sb_secret_…`).
+- **Desligar neste dispositivo**, que volta ao modo local sem tocar nos dados
+  da conta, e um botão para continuar sem sincronizar no ecrã de acesso.
+
+### Corrigido
+
+- **O primeiro login podia fazer desaparecer os encontros do dispositivo.**
+  A sessão substituía sempre o estado local pelo da conta, mesmo quando a
+  conta estava vazia. Agora: conta vazia recebe os dados locais; dispositivo
+  vazio recebe os da conta; e com dados dos dois lados a aplicação pergunta
+  qual fica, mostrando quantos encontros há em cada um.
+
+---
+
 ## [2.4.0] — 2026-12-01
 
 Segunda ronda a partir de uso real.

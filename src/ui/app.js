@@ -7,7 +7,7 @@
 import { $, mount, html, raw, esc, toast } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { getState, subscribe, update, flush } from '../core/store.js';
-import { isOnlineMode, onSyncStatus, syncStatus, hasSession, login } from '../core/sync.js';
+import { isOnlineMode, onSyncStatus, syncStatus, hasSession, login, forget, isLocallyConfigured } from '../core/sync.js';
 import { derive } from '../domain/scoring.js';
 import { ui } from './uistate.js';
 
@@ -230,18 +230,81 @@ function renderLogin() {
         <button class="btn btn--block" type="submit">Entrar</button>
         <p id="loginError" class="field__error" role="alert"></p>
       </form>
+      ${isLocallyConfigured()
+        ? raw(
+            `<button class="btn btn--ghost btn--block" style="max-width:420px;margin:var(--space-3) auto 0" ` +
+              `data-action="auth:offline">Continuar sem sincronizar</button>`,
+          )
+        : ''}
     `,
   );
 
   $('#main form').addEventListener('submit', async (event) => {
     event.preventDefault();
-    const result = await login($('#email').value, $('#password').value);
+    const button = $('#main form button[type="submit"]');
+    button.disabled = true;
+    $('#loginError').textContent = '';
+
+    const result = await login($('#email').value, $('#password').value, chooseDataSource);
+    button.disabled = false;
+
     if (!result.ok) {
+      if (result.cancelled) return;
       $('#loginError').textContent =
-        'Não foi possível iniciar sessão ou carregar os dados. Verifica a configuração e as credenciais.';
+        'Não foi possível iniciar sessão ou carregar os dados. Verifica o URL, a chave e as credenciais.';
       return;
     }
     $('#tabbar').classList.remove('hidden');
     render();
+    if (result.merged === 'local') toast('Os encontros deste dispositivo foram enviados para a tua conta.');
+  });
+
+  const offline = $('[data-action="auth:offline"]');
+  if (offline) {
+    offline.addEventListener('click', () => {
+      forget();
+      location.reload();
+    });
+  }
+}
+
+/**
+ * Os dois lados tem encontros: quem manda?
+ *
+ * Perguntar e obrigatorio — escolher sozinho apagaria da vista o trabalho de
+ * um dos dispositivos. O dialogo diz quantos encontros ha de cada lado.
+ */
+function chooseDataSource({ local, remote }) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = html`
+      <div class="dialog__head"><h2>Que dados ficam?</h2></div>
+      <div class="dialog__body">
+        <p class="small">
+          A tua conta tem <b>${remote}</b> ${remote === 1 ? 'encontro' : 'encontros'} e este dispositivo tem
+          <b>${local}</b>. Só um dos lados pode ficar.
+        </p>
+        <p class="small muted">
+          Se tiveres encontros diferentes em cada lado, cancela, exporta uma cópia JSON do que está aqui e volta a
+          entrar: depois podes restaurá-la por cima.
+        </p>
+      </div>
+      <div class="dialog__foot" style="flex-direction:column">
+        <button class="btn btn--block" value="remote">Usar os da conta (${remote})</button>
+        <button class="btn btn--ghost btn--block" value="local">Enviar os deste dispositivo (${local})</button>
+        <button class="btn btn--danger btn--block" value="">Cancelar</button>
+      </div>
+    `;
+    dialog.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (button) dialog.close(button.value);
+    });
+    dialog.addEventListener('close', () => {
+      const value = dialog.returnValue;
+      dialog.remove();
+      resolve(value === 'remote' || value === 'local' ? value : null);
+    });
+    document.body.append(dialog);
+    dialog.showModal();
   });
 }

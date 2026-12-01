@@ -212,6 +212,8 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-112 | Restaurar uma cópia JSON, com validação detalhada por registo e confirmação que resume o que vai ser importado. | ✅ |
 | RF-113 | Ler automaticamente os dados da versão 1.1 existentes no mesmo navegador. | ✅ |
 | RF-114 | Modo online opcional, privado, com sincronização entre dispositivos. | ✅ |
+| RF-114b | Ligar a sincronização a partir da aplicação, sem editar código nem publicar de novo. | ✅ |
+| RF-114c | No primeiro acesso de um dispositivo, nunca descartar dados em silêncio: enviar, receber ou perguntar. | ✅ |
 | RF-115 | Nunca sobrescrever em silêncio alterações feitas noutro dispositivo. | ✅ |
 | RF-116 | Renovação automática da sessão online. | ○ |
 | RF-117 | Resolução assistida de conflitos de sincronização. | ○ |

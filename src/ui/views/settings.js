@@ -11,11 +11,11 @@ import { html, raw, esc, confirmDialog } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
 import { OWN_SKILLS, OWN_SCALE, ensureOpponent } from '../../domain/model.js';
 import { demoMatches, demoOwnProfile } from '../../domain/demo.js';
-import { isOnlineMode, syncStatus, logout, hasSession } from '../../core/sync.js';
+import { isOnlineMode, syncStatus, logout, hasSession, configure, forget, isLocallyConfigured } from '../../core/sync.js';
 import { card, ratingRow, field, select, advice } from '../components.js';
 import { competitionList, openCompetitionDialog, openRenameDialog, toggleCompetition } from './competitions.js';
 
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 
 function ownProfileCard(state) {
   return card({
@@ -122,14 +122,36 @@ function preferencesCard(state) {
 function syncCard() {
   if (!isOnlineMode) {
     return card({
-      title: 'Armazenamento',
-      iconName: 'info',
+      title: 'Sincronizar entre dispositivos',
+      iconName: 'refresh',
       body: html`
-        ${raw(advice('Modo local: os dados ficam apenas neste navegador. Exporta uma cópia JSON com regularidade.'))}
-        <p class="small muted" style="margin-top:var(--space-3)">
-          Para sincronizar entre dispositivos, preenche <code>config.js</code> com o URL e a chave pública do projeto
-          Supabase. As instruções completas estão em DEPLOYMENT.md.
+        ${raw(
+          advice(
+            'Modo local: os encontros ficam só neste navegador. O telemóvel e o computador são arquivos separados.',
+          ),
+        )}
+        <p class="small muted" style="margin:var(--space-3) 0">
+          Para os ter nos dois lados, cria um projeto gratuito em supabase.com e cola aqui o URL e a chave pública.
+          O passo a passo está em DEPLOYMENT.md, secção 4. Nada disto vai para o código: fica guardado neste
+          dispositivo, e repete-se uma vez em cada um.
         </p>
+        <form data-action="settings:connect" class="stack-sm">
+          ${raw(
+            field({
+              label: 'URL do projeto',
+              control: '<input id="sync-url" type="url" placeholder="https://xxxxxxxx.supabase.co" required>',
+            }),
+          )}
+          ${raw(
+            field({
+              label: 'Chave pública (publishable ou anon)',
+              control: '<input id="sync-key" type="text" placeholder="sb_publishable_… ou eyJ…" required>',
+              hint: 'Nunca a service_role nem uma chave secreta. Esta é pública por desenho e está protegida pelas políticas RLS.',
+            }),
+          )}
+          <p class="field__error" id="sync-error" role="alert"></p>
+          <button class="btn btn--block" type="submit">${raw(icon('refresh'))} Ligar sincronização</button>
+        </form>
       `,
     });
   }
@@ -139,11 +161,18 @@ function syncCard() {
     iconName: 'refresh',
     body: html`
       ${raw(advice(syncStatus.text, syncStatus.ok ? '' : 'warn'))}
-      ${hasSession()
-        ? raw(
-            `<button class="btn btn--ghost btn--block" style="margin-top:var(--space-3)" data-action="settings:logout">Terminar sessão</button>`,
-          )
-        : ''}
+      <p class="small muted" style="margin-top:var(--space-3)">
+        Espera pela indicação <b>Guardado online</b> antes de fechar ou mudar de dispositivo. Não uses os dois
+        dispositivos ao mesmo tempo no mesmo encontro.
+      </p>
+      <div class="row" style="margin-top:var(--space-3)">
+        ${hasSession()
+          ? raw('<button class="btn btn--ghost grow" data-action="settings:logout">Terminar sessão</button>')
+          : ''}
+        ${isLocallyConfigured()
+          ? raw('<button class="btn btn--danger grow" data-action="settings:disconnect">Desligar neste dispositivo</button>')
+          : ''}
+      </div>
     `,
   });
 }
@@ -305,6 +334,29 @@ export default {
     'settings:addComp': (el, event, api) => openCompetitionDialog(api),
     'settings:renameComp': (el, event, api) => openRenameDialog(api, Number(el.dataset.index)),
     'settings:toggleComp': (el, event, api) => toggleCompetition(api, Number(el.dataset.index)),
+    'settings:connect': async (form, event, api) => {
+      const url = form.querySelector('#sync-url').value;
+      const key = form.querySelector('#sync-key').value;
+      const result = configure(url, key);
+      if (!result.ok) {
+        form.querySelector('#sync-error').textContent = result.error;
+        return;
+      }
+      await api.flush();
+      api.toast('Ligação guardada. A aplicação vai recarregar para pedir a tua conta.');
+      setTimeout(() => location.reload(), 900);
+    },
+
+    'settings:disconnect': async (el, event, api) => {
+      const ok = await confirmDialog(
+        'Desligar a sincronização neste dispositivo? Os encontros que já estão na tua conta mantêm-se lá, e este dispositivo volta ao modo local.',
+        { confirmLabel: 'Desligar', danger: true },
+      );
+      if (!ok) return;
+      forget();
+      location.reload();
+    },
+
     'settings:logout': async (el, event, api) => {
       const ok = await confirmDialog('Terminar sessão? Confirma que a indicação diz "Guardado online".');
       if (!ok) return;

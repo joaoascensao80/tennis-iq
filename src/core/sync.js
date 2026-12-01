@@ -15,9 +15,66 @@
 import { getState, replaceState, setSyncAdapter } from './store.js';
 import { emptyState } from '../domain/model.js';
 
-const config = typeof window !== 'undefined' ? window.TENNIS_CONFIG || {} : {};
+const STORAGE_KEY = 'tennisiq.sync.v1';
+
+/**
+ * Le a configuracao de sincronizacao.
+ *
+ * Duas origens, por esta ordem: o que o utilizador introduziu na propria
+ * aplicacao (guardado neste navegador) e, se nao houver, o `config.js` do
+ * repositorio. A primeira existe para o URL e a chave nao terem de ser
+ * escritos no codigo — o que importa num repositorio publico — e para a
+ * ligacao se fazer no telemovel sem passar por uma publicacao.
+ */
+function readConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (saved?.url && saved?.key) return { url: String(saved.url), key: String(saved.key) };
+  } catch {
+    /* configuracao ilegivel: cai para o config.js */
+  }
+  const fromFile = typeof window !== 'undefined' ? window.TENNIS_CONFIG || {} : {};
+  return fromFile.url && fromFile.key ? { url: String(fromFile.url), key: String(fromFile.key) } : {};
+}
+
+let config = readConfig();
 
 export const isOnlineMode = Boolean(config.url && config.key);
+
+/** A configuracao veio da aplicacao (e nao do config.js)? */
+export function isLocallyConfigured() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    return Boolean(saved?.url && saved?.key);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Guarda o URL e a chave publica do projeto Supabase neste dispositivo.
+ * A aplicacao recarrega a seguir, para arrancar em modo online.
+ */
+export function configure(url, key) {
+  const clean = { url: String(url || '').trim().replace(/\/$/, ''), key: String(key || '').trim() };
+  if (!/^https:\/\/[^\s]+\.supabase\.co$/.test(clean.url)) {
+    return { ok: false, error: 'O URL do projeto deve ser parecido com https://xxxxxxxx.supabase.co' };
+  }
+  if (clean.key.length < 20) {
+    return { ok: false, error: 'A chave parece demasiado curta. Copia a chave publishable (ou anon).' };
+  }
+  if (/^sb_secret|service_role/.test(clean.key)) {
+    return { ok: false, error: 'Essa é uma chave secreta. Usa a chave publishable (ou anon), que é pública por desenho.' };
+  }
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
+  config = clean;
+  return { ok: true };
+}
+
+/** Remove a configuracao deste dispositivo e volta ao modo local. */
+export function forget() {
+  localStorage.removeItem(STORAGE_KEY);
+}
 
 let session = null;
 let version = null;
@@ -66,7 +123,22 @@ async function api(path, { method = 'GET', body, token } = {}) {
  * Inicia sessao e carrega (ou cria) a linha de estado do utilizador.
  * @returns {Promise<{ ok: boolean, error?: string }>}
  */
-export async function login(email, password) {
+/**
+ * Inicia sessao e decide o que fazer com os dados.
+ *
+ * O primeiro login de um dispositivo que ja tem encontros gravados e o
+ * momento onde se perdem dados com mais facilidade: a versao anterior
+ * substituia sempre o estado local pelo remoto, o que apagava da vista tudo
+ * o que estivesse so neste dispositivo. Agora:
+ *
+ *  - nuvem vazia e dispositivo com dados  -> envia-se o que esta aqui;
+ *  - nuvem com dados e dispositivo vazio  -> traz-se o que esta la;
+ *  - ambos com dados                      -> pergunta-se, com as contagens.
+ *
+ * @param {(info: {local: number, remote: number}) => Promise<'remote'|'local'|null>} [resolve]
+ *        decide quando os dois lados tem dados. Sem ele, prevalece a nuvem.
+ */
+export async function login(email, password, resolve) {
   try {
     setStatus('A iniciar sessão…');
     session = await api('/auth/v1/token?grant_type=password', {
@@ -75,18 +147,44 @@ export async function login(email, password) {
       token: null,
     });
 
+    const localState = getState();
+    const localCount = localState.matches?.length || 0;
+
     let rows = await api(`/rest/v1/tennis_state?owner=eq.${session.user.id}`);
+
+    // Primeira vez neste projeto: leva-se o que já existe no dispositivo.
     if (!rows.length) {
       rows = await api('/rest/v1/tennis_state', {
         method: 'POST',
-        body: { owner: session.user.id, state: emptyState(), version: 0 },
+        body: { owner: session.user.id, state: localCount ? localState : emptyState(), version: 0 },
       });
+      version = rows[0].version;
+      setStatus(localCount ? 'Ligado · dados deste dispositivo enviados' : 'Ligado · dados privados');
+      setSyncAdapter({ push });
+      return { ok: true, merged: localCount ? 'local' : 'empty' };
     }
+
     version = rows[0].version;
-    replaceState(rows[0].state, { persist: true });
-    setStatus('Ligado · dados privados');
+    const remoteState = rows[0].state || emptyState();
+    const remoteCount = remoteState.matches?.length || 0;
+
+    let use = 'remote';
+    if (localCount && !remoteCount) use = 'local';
+    else if (localCount && remoteCount) {
+      use = (resolve ? await resolve({ local: localCount, remote: remoteCount }) : 'remote') || null;
+      if (!use) {
+        session = null;
+        version = null;
+        setStatus('Sessão cancelada.', false);
+        return { ok: false, cancelled: true };
+      }
+    }
+
+    if (use === 'remote') replaceState(remoteState, { persist: true });
     setSyncAdapter({ push });
-    return { ok: true };
+    if (use === 'local') await push(getState());
+    setStatus(use === 'local' ? 'Ligado · dados deste dispositivo enviados' : 'Ligado · dados privados');
+    return { ok: true, merged: use };
   } catch (error) {
     session = null;
     setStatus('Não foi possível iniciar sessão.', false);

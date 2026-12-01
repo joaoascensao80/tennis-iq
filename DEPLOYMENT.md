@@ -129,66 +129,104 @@ no mesmo ficheiro.
 
 ---
 
-## 4. Modo online com Supabase (opcional)
+## 4. Sincronizar entre dispositivos (Supabase)
 
-Por omissão a aplicação funciona em **modo local**: os dados ficam apenas no
-navegador onde foram introduzidos. O modo online acrescenta sincronização
-privada entre dispositivos.
+Por omissão a aplicação funciona em **modo local**: os encontros ficam apenas
+no navegador onde foram introduzidos, e o telemóvel e o computador são dois
+arquivos separados. O modo online acrescenta uma conta privada e põe os dois
+a ver os mesmos dados.
+
+É gratuito no plano Free do Supabase e demora cerca de dez minutos, uma vez
+só.
 
 ### 4.1 Criar o projeto
 
-1. Criar um projeto em <https://supabase.com/dashboard>, de preferência numa
-   região europeia.
-2. No **SQL Editor**, executar uma única vez o conteúdo de
-   `supabase/schema.sql`. Cria a tabela `tennis_state` e as políticas RLS que
-   restringem leitura e escrita ao proprietário da linha.
-3. Em **Authentication → Users**, criar a conta própria com email e
-   palavra-passe forte, e confirmá-la.
-4. Em **Authentication → Providers / Sign-ups**, **desativar novos registos
-   públicos**. Sem isto, qualquer pessoa pode criar conta no projeto.
+1. Entrar em <https://supabase.com/dashboard> e criar conta (dá para entrar
+   com o GitHub).
+2. **New project**. Escolher um nome, gerar a palavra-passe da base de dados
+   e guardá-la num sítio seguro — não é usada pela aplicação, mas é a chave
+   de recuperação do projeto. Escolher uma região europeia.
+3. Esperar um ou dois minutos pelo arranque.
 
-### 4.2 Configurar a aplicação
+### 4.2 Criar a tabela
 
-Em `config.js`:
+No menu lateral, **SQL Editor** → **New query**. Colar o conteúdo de
+[`supabase/schema.sql`](supabase/schema.sql) e carregar em **Run**.
 
-```js
-window.TENNIS_CONFIG = {
-  url: 'https://xxxxxxxxxxxx.supabase.co',
-  key: 'a-chave-publica-publishable-ou-anon',
-};
-```
+Cria a tabela `tennis_state` e as políticas RLS que restringem cada linha ao
+seu dono. Executa-se **uma única vez** num projeto novo.
 
-- `url` é o **Project URL**.
-- `key` é a chave **publishable** (ou `anon` legada).
-- **Nunca** a `service_role`, uma *secret key* ou a palavra-passe.
+### 4.3 Criar a conta e fechar a porta
 
-A chave pública é visível no código por desenho. A segurança depende das
-políticas RLS e da autenticação, não do segredo da chave.
+1. **Authentication → Users → Add user → Create new user**. Pôr o email e uma
+   palavra-passe forte, e marcar **Auto Confirm User**. É com estas
+   credenciais que se entra na aplicação.
+2. **Authentication → Sign In / Providers → Email**, e desligar **Allow new
+   users to sign up**.
 
-### 4.3 Validar
+O ponto 2 não é opcional. A chave pública da aplicação é visível a quem abrir
+o site, e o repositório é público: com os registos abertos, qualquer pessoa
+podia criar conta no projeto. Com os registos fechados e as políticas RLS
+ativas, a chave sozinha não dá acesso a nada.
 
-1. Abrir o URL HTTPS publicado. Deve aparecer o ecrã **Acesso privado**.
-2. Autenticar. O cabeçalho deve passar a `Ligado · dados privados`.
-3. Criar um encontro de teste e esperar por `Guardado online`.
-4. Abrir noutro navegador, autenticar, confirmar que os dados aparecem.
-5. Abrir sem sessão e confirmar que nada é visível.
-6. No Supabase, confirmar que RLS está ativa na tabela.
-7. Apagar o encontro de teste.
+### 4.4 Ligar a aplicação
 
-### 4.4 Operação
+No Supabase, **Project Settings → API**, e copiar dois valores:
 
-- **Esperar pela indicação `Guardado online`** antes de fechar ou trocar de
-  dispositivo.
-- Em caso de erro de sincronização, a aplicação bloqueia novas gravações
-  remotas e avisa. **Exportar JSON antes de recarregar**, e depois reconciliar
-  manualmente.
-- Não usar dois dispositivos em simultâneo no mesmo encontro.
+- **Project URL** — algo como `https://xxxxxxxxxxxx.supabase.co`
+- **Publishable key** (ou `anon public`, nos projetos mais antigos)
+
+Nunca a `service_role` nem uma *secret key*. A aplicação recusa-as.
+
+Na aplicação, **Configuração → Sincronizar entre dispositivos**, colar os dois
+valores e carregar em **Ligar sincronização**. A página recarrega e passa a
+pedir o email e a palavra-passe criados em 4.3.
+
+Repetir este passo em cada dispositivo. A ligação fica guardada no próprio
+dispositivo e nunca entra no código, o que mantém o repositório limpo.
+
+> Também é possível preencher `config.js` no repositório em vez disto. Tem a
+> desvantagem de pôr o URL e a chave no código e de obrigar a publicar de
+> novo; o campo na aplicação tem precedência sobre o ficheiro.
+
+### 4.5 O primeiro acesso de cada dispositivo
+
+Ao entrar pela primeira vez, a aplicação compara o que está na conta com o
+que está no dispositivo:
+
+| Conta | Dispositivo | O que acontece |
+| --- | --- | --- |
+| vazia | com encontros | os encontros locais são enviados para a conta |
+| com encontros | vazio | os encontros da conta descem para o dispositivo |
+| com encontros | com encontros | pergunta qual dos lados fica, com as contagens |
+
+No terceiro caso, se os dois lados tiverem encontros diferentes, convém
+cancelar, exportar uma cópia JSON do dispositivo e restaurá-la depois de
+entrar.
+
+### 4.6 Validar
+
+1. No computador, entrar e criar um encontro de teste. Esperar por
+   **Guardado online**.
+2. No telemóvel, ligar a sincronização, entrar e confirmar que o encontro
+   aparece.
+3. Abrir o site sem sessão iniciada e confirmar que não se vê nada.
+4. No Supabase, confirmar que a tabela tem RLS ativa.
+5. Apagar o encontro de teste.
+
+### 4.7 Operação
+
+- **Esperar pela indicação `Guardado online`** antes de fechar a aplicação ou
+  mudar de dispositivo.
+- Em caso de conflito a aplicação bloqueia novas gravações remotas e avisa.
+  **Exportar JSON antes de recarregar**, e depois reconciliar.
+- Não usar os dois dispositivos em simultâneo no mesmo encontro.
 - A sessão fica em memória: recarregar a página obriga a autenticar de novo.
   A renovação automática do token não está implementada.
 - As gravações locais continuam a acontecer em modo online, pelo que um
   encontro em curso sobrevive a uma falha de rede.
-
----
+- **Configuração → Desligar neste dispositivo** volta ao modo local sem
+  tocar no que está na conta.
 
 ## 5. Cópias de segurança
 
