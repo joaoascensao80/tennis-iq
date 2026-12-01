@@ -215,8 +215,8 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-114b | Ligar a sincronização a partir da aplicação, sem editar código nem publicar de novo. | ✅ |
 | RF-114c | No primeiro acesso de um dispositivo, nunca descartar dados em silêncio: enviar, receber ou perguntar. | ✅ |
 | RF-115 | Nunca sobrescrever em silêncio alterações feitas noutro dispositivo. | ✅ |
-| RF-116 | Renovação automática da sessão online. | ○ |
-| RF-117 | Resolução assistida de conflitos de sincronização. | ○ |
+| RF-116 | Renovação automática da sessão online, sem pedir credenciais em cada abertura. | ✅ |
+| RF-117 | Junção automática dos dados de vários dispositivos, sem descartar encontros. | ✅ |
 
 ## 4. Requisitos não funcionais
 
@@ -285,8 +285,8 @@ Derivados dos mockups em `docs/mockups/`.
 
 - As prioridades de base do motor são julgamento, não calibração.
 - O sinal automático de eficácia usa jogos, não pontos.
-- A sincronização online não renova a sessão: é preciso autenticar outra vez
-  depois de recarregar.
+- Na sincronização, quando o mesmo encontro é editado em dois dispositivos
+  antes de comunicarem, fica a versão que está na conta.
 - Não está prevista utilização simultânea em dois dispositivos.
 
 ## 9. Decisões tomadas sobre pontos não fechados pela auditoria
@@ -307,6 +307,4 @@ Derivados dos mockups em `docs/mockups/`.
 | --- | --- | --- |
 | Painel de análise | Feito | Serviços mantidos e breaks a partir do registo ao jogo; pontos, 1.º/2.º serviço e winners/erros quando o registo ponto a ponto estiver ligado. |
 | Eficácia tática cruzada com piso (RF-65) | Por fazer | A memória cruza tática e adversário. Cruzar com piso exige mais volume de encontros para ter significado. |
-| Renovação automática da sessão online (RF-116) | Por fazer | Recarregar a página obriga a autenticar de novo. |
-| Resolução assistida de conflitos de sincronização (RF-117) | Por fazer | Em conflito, a aplicação bloqueia e pede exportação manual. |
 | Auditoria formal de acessibilidade (RNF-09) | Por fazer | Focos visíveis, `aria-pressed` e regiões de estado estão implementados; falta validação com leitor de ecrã. |

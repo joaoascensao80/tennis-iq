@@ -5,6 +5,30 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.6.0] — 2026-12-01
+
+### Corrigido
+
+- **A aplicação pedia a palavra-passe em cada abertura.** A sessão só existia
+  em memória. Passa a ser guardada no dispositivo e renovada com o token de
+  renovação do Supabase, como faz a biblioteca oficial. Abre-se a aplicação e
+  entra-se direto; só volta a pedir credenciais se a sessão for revogada ou
+  expirar de vez. Terminar sessão apaga-a.
+- **A pergunta «que dados ficam?» aparecia em todas as sessões.** Era uma
+  escolha entre dois lados, e repeti-la a cada entrada não protegia nada —
+  só estorvava.
+
+### Alterado
+
+- **Os dados dos dispositivos passam a juntar-se em vez de competir.** Os
+  encontros são unidos pelo identificador, pelo que um encontro gravado sem
+  rede num aparelho sobrevive a uma sessão noutro. Adversários e competições
+  são unidos por nome, sem duplicar. Quando o mesmo encontro existe dos dois
+  lados, fica o da conta. O encontro em curso fica no aparelho onde está a
+  ser jogado.
+
+---
+
 ## [2.5.1] — 2026-12-01
 
 ### Corrigido

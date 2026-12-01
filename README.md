@@ -6,7 +6,7 @@ Aplicação pessoal para ténis amador de competição: avaliar o adversário no
 aquecimento, obter um plano de jogo concreto, registar o encontro ponto a
 ponto e aprender, encontro a encontro, o que funciona contra quem.
 
-Versão 2.5.1 · aplicação web estática · sem dependências · português de Portugal.
+Versão 2.6.0 · aplicação web estática · sem dependências · português de Portugal.
 
 ---
 
@@ -126,9 +126,9 @@ As recomendações são heurísticas construídas a partir das tuas próprias
 observações e do teu histórico. Não são avaliação profissional e não
 substituem um treinador.
 
-A aplicação é de utilizador único. Não suporta pares. A sessão online não se
-renova automaticamente, pelo que recarregar a página obriga a autenticar de
-novo. Os limites conhecidos estão listados em
+A aplicação é de utilizador único e não suporta pares. Quando o mesmo
+encontro é editado em dois dispositivos antes de sincronizarem, fica a versão
+que está na conta. Os limites conhecidos estão listados em
 [REQUIREMENTS.md](REQUIREMENTS.md), secção 8.
 
 Antes de usar em prova, confirma o regulamento quanto à consulta de

@@ -17,6 +17,7 @@ import {
   normalizeMatch,
   normalizeState,
   validateBackup,
+  mergeStates,
   resultFor,
   ensureOpponent,
   FORMATS,
@@ -981,6 +982,48 @@ test('a ficha e os encontros partilham o mesmo identificador', () => {
 
   const memory = buildMemory(normalized.matches, { id: entry.id, name: 'Yigit' });
   assert.equal(memory.opponent['press-bh'].effective, 1);
+});
+
+/* --- Juncao de dados entre dispositivos ---------------------------------- */
+
+test('juntar dois dispositivos não perde nenhum encontro', () => {
+  const m = (id, date) => normalizeMatch({ ...context, id, date, result: 'V' });
+  const local = normalizeState({ matches: [m('a', '2026-01-01'), m('b', '2026-01-02')] });
+  const remote = normalizeState({ matches: [m('b', '2026-01-02'), m('c', '2026-01-03')] });
+
+  const merged = mergeStates(local, remote);
+  assert.deepEqual(merged.matches.map((x) => x.id).sort(), ['a', 'b', 'c']);
+  assert.equal(merged.matches[0].date, '2026-01-03', 'fica ordenado do mais recente');
+});
+
+test('juntar não duplica adversários nem competições', () => {
+  const local = normalizeState({
+    matches: [normalizeMatch({ ...context, id: 'a', opponent: 'Rui Silva', competition: 'Liga X' })],
+  });
+  const remote = normalizeState({
+    matches: [normalizeMatch({ ...context, id: 'b', opponent: 'rui  silva', competition: 'Liga X' })],
+  });
+
+  const merged = mergeStates(local, remote);
+  assert.equal(merged.opponents.length, 1, 'o mesmo nome é o mesmo adversário');
+  assert.equal(merged.competitions.filter((c) => c.name === 'Liga X').length, 1);
+});
+
+test('juntar preserva o encontro em curso do aparelho', () => {
+  const local = normalizeState({ active: normalizeMatch({ ...context, id: 'live' }) });
+  const remote = normalizeState({ matches: [normalizeMatch({ ...context, id: 'a', result: 'V' })] });
+  const merged = mergeStates(local, remote);
+  assert.equal(merged.active?.id, 'live');
+  assert.equal(merged.matches.length, 1);
+});
+
+test('o perfil próprio da conta prevalece quando existe', () => {
+  const local = normalizeState({ own: { fh: 'Baixa' } });
+  const remote = normalizeState({ own: { fh: 'Alta', slice: 'Média' } });
+  assert.equal(mergeStates(local, remote).own.fh, 'Alta');
+
+  const semConta = normalizeState({ own: {} });
+  assert.equal(mergeStates(local, semConta).own.fh, 'Baixa', 'sem perfil na conta, fica o do aparelho');
 });
 
 /* --- Documentacao --------------------------------------------------------- */

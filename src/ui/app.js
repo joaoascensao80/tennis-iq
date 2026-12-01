@@ -7,7 +7,17 @@
 import { $, mount, html, raw, esc, toast } from '../core/dom.js';
 import { icon } from '../core/icons.js';
 import { getState, subscribe, update, flush } from '../core/store.js';
-import { isOnlineMode, onSyncStatus, syncStatus, hasSession, login, forget, isLocallyConfigured } from '../core/sync.js';
+import {
+  isOnlineMode,
+  onSyncStatus,
+  syncStatus,
+  hasSession,
+  hasStoredSession,
+  restore,
+  login,
+  forget,
+  isLocallyConfigured,
+} from '../core/sync.js';
 import { derive } from '../domain/scoring.js';
 import { ui } from './uistate.js';
 
@@ -204,11 +214,45 @@ export function start() {
 
   currentId = routeFromLocation();
 
-  if (isOnlineMode && !hasSession()) {
+  if (!isOnlineMode) {
+    render();
+    return;
+  }
+
+  // Com uma sessão guardada neste dispositivo, retoma-se sem pedir nada.
+  if (hasStoredSession()) {
+    renderResuming();
+    restore().then((result) => {
+      if (result.ok) {
+        $('#tabbar').classList.remove('hidden');
+        render();
+      } else {
+        renderLogin();
+      }
+    });
+    return;
+  }
+
+  if (!hasSession()) {
     renderLogin();
     return;
   }
   render();
+}
+
+/** Enquanto a sessao guardada e retomada. */
+function renderResuming() {
+  mount(
+    '#header',
+    html`
+      <div class="app-header__inner">
+        <h1 class="app-header__title">TENNIS <em>IQ</em></h1>
+        <p class="app-header__subtitle">A retomar a tua sessão…</p>
+      </div>
+    `,
+  );
+  $('#tabbar').classList.add('hidden');
+  mount('#main', '<p class="empty">A ligar à tua conta…</p>');
 }
 
 /** Ecra de autenticacao do modo online. */
@@ -255,7 +299,7 @@ function renderLogin() {
     button.disabled = true;
     $('#loginError').textContent = '';
 
-    const result = await login($('#email').value, $('#password').value, chooseDataSource);
+    const result = await login($('#email').value, $('#password').value);
     button.disabled = false;
 
     if (!result.ok) {
@@ -266,7 +310,9 @@ function renderLogin() {
     }
     $('#tabbar').classList.remove('hidden');
     render();
-    if (result.merged === 'local') toast('Os encontros deste dispositivo foram enviados para a tua conta.');
+    if (result.gained > 0) {
+      toast(`${result.gained} ${result.gained === 1 ? 'encontro deste dispositivo foi enviado' : 'encontros deste dispositivo foram enviados'} para a tua conta.`);
+    }
   });
 
   const offline = $('[data-action="auth:offline"]');
@@ -278,43 +324,3 @@ function renderLogin() {
   }
 }
 
-/**
- * Os dois lados tem encontros: quem manda?
- *
- * Perguntar e obrigatorio — escolher sozinho apagaria da vista o trabalho de
- * um dos dispositivos. O dialogo diz quantos encontros ha de cada lado.
- */
-function chooseDataSource({ local, remote }) {
-  return new Promise((resolve) => {
-    const dialog = document.createElement('dialog');
-    dialog.innerHTML = html`
-      <div class="dialog__head"><h2>Que dados ficam?</h2></div>
-      <div class="dialog__body">
-        <p class="small">
-          A tua conta tem <b>${remote}</b> ${remote === 1 ? 'encontro' : 'encontros'} e este dispositivo tem
-          <b>${local}</b>. Só um dos lados pode ficar.
-        </p>
-        <p class="small muted">
-          Se tiveres encontros diferentes em cada lado, cancela, exporta uma cópia JSON do que está aqui e volta a
-          entrar: depois podes restaurá-la por cima.
-        </p>
-      </div>
-      <div class="dialog__foot" style="flex-direction:column">
-        <button class="btn btn--block" value="remote">Usar os da conta (${remote})</button>
-        <button class="btn btn--ghost btn--block" value="local">Enviar os deste dispositivo (${local})</button>
-        <button class="btn btn--danger btn--block" value="">Cancelar</button>
-      </div>
-    `;
-    dialog.addEventListener('click', (event) => {
-      const button = event.target.closest('button');
-      if (button) dialog.close(button.value);
-    });
-    dialog.addEventListener('close', () => {
-      const value = dialog.returnValue;
-      dialog.remove();
-      resolve(value === 'remote' || value === 'local' ? value : null);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
-}

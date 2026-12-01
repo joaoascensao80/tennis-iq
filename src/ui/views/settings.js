@@ -15,7 +15,7 @@ import { isOnlineMode, syncStatus, logout, hasSession, configure, forget, isLoca
 import { card, ratingRow, field, select, advice } from '../components.js';
 import { competitionList, openCompetitionDialog, openRenameDialog, toggleCompetition } from './competitions.js';
 
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.6.0';
 
 function ownProfileCard(state) {
   return card({

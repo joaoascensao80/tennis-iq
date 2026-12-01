@@ -39,7 +39,7 @@ npm run check
 
 Corre as verificações do marcador, da migração de dados, do motor tático e das
 estatísticas. Não precisa de navegador. Deve terminar com
-`72 verificações passaram.`
+`76 verificações passaram.`
 
 ### Experimentar com dados
 
@@ -198,11 +198,12 @@ que está no dispositivo:
 | --- | --- | --- |
 | vazia | com encontros | os encontros locais são enviados para a conta |
 | com encontros | vazio | os encontros da conta descem para o dispositivo |
-| com encontros | com encontros | pergunta qual dos lados fica, com as contagens |
+| com encontros | com encontros | **juntam-se**, sem perguntar nada |
 
-No terceiro caso, se os dois lados tiverem encontros diferentes, convém
-cancelar, exportar uma cópia JSON do dispositivo e restaurá-la depois de
-entrar.
+Os encontros são unidos pelo identificador: nenhum se perde. Quando o mesmo
+encontro existe dos dois lados, fica o da conta, por ser o que os outros
+dispositivos já viram. O encontro em curso fica no aparelho onde está a ser
+jogado.
 
 ### 4.6 Validar
 
@@ -221,8 +222,9 @@ entrar.
 - Em caso de conflito a aplicação bloqueia novas gravações remotas e avisa.
   **Exportar JSON antes de recarregar**, e depois reconciliar.
 - Não usar os dois dispositivos em simultâneo no mesmo encontro.
-- A sessão fica em memória: recarregar a página obriga a autenticar de novo.
-  A renovação automática do token não está implementada.
+- A sessão fica guardada no dispositivo e renova-se sozinha: abre-se a
+  aplicação e entra-se direto. Só volta a pedir credenciais se a sessão
+  expirar de vez ou for revogada no Supabase.
 - As gravações locais continuam a acontecer em modo online, pelo que um
   encontro em curso sobrevive a uma falha de rede.
 - **Configuração → Desligar neste dispositivo** volta ao modo local sem

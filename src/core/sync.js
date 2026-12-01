@@ -13,9 +13,10 @@
  */
 
 import { getState, replaceState, setSyncAdapter } from './store.js';
-import { emptyState } from '../domain/model.js';
+import { emptyState, mergeStates } from '../domain/model.js';
 
 const STORAGE_KEY = 'tennisiq.sync.v1';
+const SESSION_KEY = 'tennisiq.session.v1';
 
 /**
  * Le a configuracao de sincronizacao.
@@ -78,6 +79,59 @@ export function forget() {
 
 let session = null;
 let version = null;
+
+/**
+ * A sessao fica guardada neste dispositivo.
+ *
+ * Sem isto, cada abertura da aplicacao pedia outra vez o email e a
+ * palavra-passe — inaceitavel num telemovel que se abre entre pontos. Guarda-se
+ * o par de tokens que o Supabase devolve e renova-se o acesso com o token de
+ * renovacao quando expira, que e exatamente o que a biblioteca oficial faz.
+ */
+function saveSession(value) {
+  session = value;
+  try {
+    if (!value) localStorage.removeItem(SESSION_KEY);
+    else {
+      localStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({
+          access_token: value.access_token,
+          refresh_token: value.refresh_token,
+          expires_at: value.expires_at || Math.floor(Date.now() / 1000) + (value.expires_in || 3600),
+          user: { id: value.user?.id },
+        }),
+      );
+    }
+  } catch {
+    /* sem espaco para guardar: a sessao dura so esta visita */
+  }
+}
+
+function storedSession() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    return saved?.refresh_token && saved?.user?.id ? saved : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Ha uma sessao guardada que valha a pena tentar retomar? */
+export function hasStoredSession() {
+  return isOnlineMode && Boolean(storedSession());
+}
+
+/** Troca o token de renovacao por um acesso novo. */
+async function refreshSession(saved) {
+  const next = await api('/auth/v1/token?grant_type=refresh_token', {
+    method: 'POST',
+    body: { refresh_token: saved.refresh_token },
+    token: null,
+  });
+  saveSession(next);
+  return next;
+}
 let blocked = false;
 let queue = Promise.resolve();
 let statusHandler = () => {};
@@ -133,19 +187,18 @@ async function api(path, { method = 'GET', body, token } = {}) {
  *
  *  - nuvem vazia e dispositivo com dados  -> envia-se o que esta aqui;
  *  - nuvem com dados e dispositivo vazio  -> traz-se o que esta la;
- *  - ambos com dados                      -> pergunta-se, com as contagens.
- *
- * @param {(info: {local: number, remote: number}) => Promise<'remote'|'local'|null>} [resolve]
- *        decide quando os dois lados tem dados. Sem ele, prevalece a nuvem.
+ *  - ambos com dados                      -> juntam-se, sem perguntar nada.
  */
-export async function login(email, password, resolve) {
+export async function login(email, password) {
   try {
     setStatus('A iniciar sessão…');
-    session = await api('/auth/v1/token?grant_type=password', {
-      method: 'POST',
-      body: { email, password },
-      token: null,
-    });
+    saveSession(
+      await api('/auth/v1/token?grant_type=password', {
+        method: 'POST',
+        body: { email, password },
+        token: null,
+      }),
+    );
 
     const localState = getState();
     const localCount = localState.matches?.length || 0;
@@ -168,23 +221,21 @@ export async function login(email, password, resolve) {
     const remoteState = rows[0].state || emptyState();
     const remoteCount = remoteState.matches?.length || 0;
 
-    let use = 'remote';
-    if (localCount && !remoteCount) use = 'local';
-    else if (localCount && remoteCount) {
-      use = (resolve ? await resolve({ local: localCount, remote: remoteCount }) : 'remote') || null;
-      if (!use) {
-        session = null;
-        version = null;
-        setStatus('Sessão cancelada.', false);
-        return { ok: false, cancelled: true };
-      }
-    }
-
-    if (use === 'remote') replaceState(remoteState, { persist: true });
+    // Nada se descarta: junta-se o que esta no aparelho com o que esta na
+    // conta. Era isto que a pergunta "que dados ficam?" resolvia mal, e ao
+    // repeti-la em cada sessao so estorvava.
+    const merged = mergeStates(localState, remoteState);
+    const gained = merged.matches.length - remoteCount;
+    replaceState(merged, { persist: true });
     setSyncAdapter({ push });
-    if (use === 'local') await push(getState());
-    setStatus(use === 'local' ? 'Ligado · dados deste dispositivo enviados' : 'Ligado · dados privados');
-    return { ok: true, merged: use };
+    if (gained > 0 || localCount > remoteCount) await push(getState());
+
+    setStatus(
+      gained > 0
+        ? `Ligado · ${gained} ${gained === 1 ? 'encontro enviado' : 'encontros enviados'} deste dispositivo`
+        : 'Ligado · dados privados',
+    );
+    return { ok: true, merged: 'merge', gained };
   } catch (error) {
     session = null;
     setStatus('Não foi possível iniciar sessão.', false);
@@ -224,6 +275,46 @@ export function push(state = getState()) {
   return queue;
 }
 
+/**
+ * Retoma a sessao guardada neste dispositivo, sem pedir credenciais.
+ *
+ * @returns {Promise<{ ok: boolean }>} `ok` falso manda mostrar o ecra de acesso.
+ */
+export async function restore() {
+  const saved = storedSession();
+  if (!saved) return { ok: false };
+
+  try {
+    setStatus('A retomar sessão…');
+    const fresh = Math.floor(Date.now() / 1000) < (saved.expires_at || 0) - 60;
+    if (fresh) session = { ...saved };
+    else await refreshSession(saved);
+
+    const rows = await api(`/rest/v1/tennis_state?owner=eq.${session.user.id}`);
+    if (!rows.length) {
+      const created = await api('/rest/v1/tennis_state', {
+        method: 'POST',
+        body: { owner: session.user.id, state: getState(), version: 0 },
+      });
+      version = created[0].version;
+    } else {
+      version = rows[0].version;
+      replaceState(mergeStates(getState(), rows[0].state || emptyState()), { persist: true });
+    }
+
+    setSyncAdapter({ push });
+    setStatus('Ligado · dados privados');
+    return { ok: true };
+  } catch (error) {
+    // Token expirado ou revogado: pede-se de novo as credenciais.
+    saveSession(null);
+    session = null;
+    version = null;
+    setStatus('Sessão expirada. Inicia sessão novamente.', false);
+    return { ok: false, error: String(error.message || error) };
+  }
+}
+
 export function isBlocked() {
   return blocked;
 }
@@ -237,6 +328,7 @@ export async function logout() {
   if (!isOnlineMode) return false;
   if (blocked) return false;
   await queue;
+  saveSession(null);
   session = null;
   version = null;
   setSyncAdapter(null);

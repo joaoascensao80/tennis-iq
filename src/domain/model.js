@@ -579,3 +579,52 @@ export function nameKey(value) {
     .replace(/\s+/g, ' ')
     .toLowerCase();
 }
+
+/**
+ * Junta o estado deste dispositivo com o que está na conta.
+ *
+ * Substitui a pergunta «que dados ficam?»: nada se descarta. Os encontros são
+ * unidos pelo identificador, pelo que um encontro gravado sem rede num
+ * dispositivo sobrevive a uma sessão iniciada noutro. Quando o mesmo
+ * encontro existe dos dois lados, fica o da conta — é o que já foi
+ * sincronizado e visto pelos outros dispositivos.
+ *
+ * Preferências e perfil próprio seguem a conta quando lá existem, porque
+ * são do jogador e não do aparelho.
+ */
+export function mergeStates(local, remote) {
+  const a = normalizeState(local);
+  const b = normalizeState(remote);
+
+  const byId = new Map();
+  for (const match of a.matches) byId.set(match.id, match);
+  for (const match of b.matches) byId.set(match.id, match);
+  const matches = [...byId.values()].sort((x, y) =>
+    `${y.date}${y.time}`.localeCompare(`${x.date}${x.time}`),
+  );
+
+  const opponents = [...b.opponents];
+  for (const entry of a.opponents) {
+    if (!opponents.some((o) => o.id === entry.id || nameKey(o.name) === nameKey(entry.name))) {
+      opponents.push(entry);
+    }
+  }
+
+  const competitions = [...b.competitions];
+  for (const entry of a.competitions) {
+    if (!competitions.some((c) => nameKey(c.name) === nameKey(entry.name))) competitions.push(entry);
+  }
+
+  const hasOwn = Object.values(b.own).some(Boolean);
+
+  return normalizeState({
+    ...b,
+    matches,
+    opponents,
+    competitions,
+    own: hasOwn ? b.own : a.own,
+    // Um encontro em curso vive no aparelho onde está a ser jogado.
+    active: a.active || b.active,
+    settings: { ...b.settings, ...a.settings },
+  });
+}
