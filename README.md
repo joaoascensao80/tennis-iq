@@ -6,7 +6,7 @@ Aplicação pessoal para ténis amador de competição: avaliar o adversário no
 aquecimento, obter um plano de jogo concreto, registar o encontro ponto a
 ponto e aprender, encontro a encontro, o que funciona contra quem.
 
-Versão 2.9.0 · aplicação web estática · sem dependências · português de Portugal.
+Versão 2.9.1 · aplicação web estática · sem dependências · português de Portugal.
 
 ---
 

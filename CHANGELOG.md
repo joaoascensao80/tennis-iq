@@ -5,6 +5,20 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.9.1] — 2026-12-01
+
+### Corrigido
+
+- **Os blocos de cada vista estavam encostados uns aos outros.** Era esta a
+  falta de espaçamento relatada três vezes, e as correções anteriores não lhe
+  tocaram: mexeram no interior dos cartões, nas grelhas e no `.stack`, mas os
+  cartões e grelhas de topo de cada vista não são um `.stack` e nenhum traz
+  margem própria. Medido: **catorze blocos no painel de desempenho, todos com
+  0px entre si**. Passa a haver 24px entre blocos em todas as vistas, com as
+  margens inline que competiam com essa regra removidas.
+
+---
+
 ## [2.9.0] — 2026-12-01
 
 ### Corrigido

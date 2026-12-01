@@ -567,12 +567,10 @@ export default {
       )}
 
       ${ui.historyTab === 'opponents'
-        ? raw(`<div class="stack" style="margin-top:var(--space-4)">${opponentsPanel(state)}</div>`)
+        ? raw(`<div class="stack">${opponentsPanel(state)}</div>`)
         : raw(html`
-            <div style="margin-top:var(--space-4)">
-              ${raw(filterBar({ action: 'history:filter', options: FILTERS, value: ui.historyFilter }))}
-            </div>
-            <div class="grid grid-2" style="margin-top:var(--space-3)">
+            ${raw(filterBar({ action: 'history:filter', options: FILTERS, value: ui.historyFilter }))}
+            <div class="grid grid-2">
               ${raw(
                 field({
                   control: `<input type="search" placeholder="Pesquisar adversário" value="${esc(ui.historyQuery)}" data-input="history:search">`,

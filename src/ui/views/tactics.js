@@ -392,10 +392,10 @@ export default {
       )}
       ${state.active
         ? raw(
-            `<button class="btn btn--block btn--lg" data-action="tactics:toMatch" style="margin-top:var(--space-4)">${icon('ball')} Ir para o marcador</button>`,
+            `<button class="btn btn--block btn--lg" data-action="tactics:toMatch" >${icon('ball')} Ir para o marcador</button>`,
           )
         : raw(
-            `<button class="btn btn--block btn--lg" data-action="tactics:newMatch" style="margin-top:var(--space-4)">${icon('plus')} Criar encontro</button>`,
+            `<button class="btn btn--block btn--lg" data-action="tactics:newMatch" >${icon('plus')} Criar encontro</button>`,
           )}
     `;
   },

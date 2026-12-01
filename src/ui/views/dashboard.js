@@ -299,7 +299,7 @@ export default {
         }),
       )}
 
-      <button class="btn btn--block btn--lg" data-action="dashboard:new" style="margin-top:var(--space-4)">
+      <button class="btn btn--block btn--lg" data-action="dashboard:new">
         ${raw(icon('plus'))} Novo encontro
       </button>
     `;

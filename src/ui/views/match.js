@@ -292,7 +292,7 @@ function liveMatch(state) {
   return html`
     ${raw(card({ body: scoreboard(state, live) + gameBox(state, live) }))}
     ${raw(actionButtons)}
-    <div class="row" style="margin-top:var(--space-3)">
+    <div class="row">
       <button class="btn btn--ghost grow" data-action="match:undo" ${live.canUndo ? '' : 'disabled'}>
         ${raw(icon('undo'))} Desfazer
       </button>
@@ -300,7 +300,7 @@ function liveMatch(state) {
       <button class="btn btn--positive grow" data-action="match:finish">${raw(icon('flag'))} Finalizar</button>
     </div>
 
-    <div class="grid grid-pair" style="margin-top:var(--space-4)">
+    <div class="grid grid-pair">
       ${raw(card({ title: 'Evolução do marcador', iconName: 'trend', body: timeline(live) }))}
       ${raw(currentStrategyCard(state))}
     </div>
@@ -323,7 +323,7 @@ function liveMatch(state) {
       }),
     )}
 
-    <div class="row" style="margin-top:var(--space-4)">
+    <div class="row">
       <button class="btn btn--ghost grow" data-action="match:editContext">${raw(icon('edit'))} Editar contexto</button>
       <button class="btn btn--danger grow" data-action="match:discard">${raw(icon('trash'))} Cancelar encontro</button>
     </div>
