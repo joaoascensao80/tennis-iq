@@ -6,7 +6,7 @@
  * estado e gravado a cada evento.
  */
 
-import { html, raw, esc, toast, confirmDialog, formatDate } from '../../core/dom.js';
+import { html, raw, esc, toast, confirmDialog, formatDate, openFormDialog } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
 import {
   SURFACES,
@@ -340,35 +340,31 @@ function liveMatch(state) {
  * uma desistencia o justifiquem.
  */
 function promptEnding(live) {
-  return new Promise((resolve) => {
-    const dialog = document.createElement('dialog');
-    const options = ENDINGS.map(
-      (ending) => `<option value="${esc(ending.key)}">${esc(ending.label)}</option>`,
-    ).join('');
+  const options = ENDINGS.map(
+    (ending) => `<option value="${esc(ending.key)}">${esc(ending.label)}</option>`,
+  ).join('');
 
-    dialog.innerHTML = html`
-      <form method="dialog">
-        <div class="dialog__head"><h2>Terminar encontro</h2></div>
-        <div class="dialog__body">
-          <p class="small muted">
-            O marcador registado é <b>${scoreline({ score: live.score, format: live.formatId })}</b> e não cumpre o
-            formato escolhido. Indica como terminou: o resultado é determinado a partir daí.
-          </p>
-          <div class="field">
-            <span class="field__label">Como terminou</span>
-            <select id="end-reason">${raw(options)}</select>
-          </div>
-          <p class="field__hint" id="end-outcome"></p>
-        </div>
-        <div class="dialog__foot">
-          <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
-          <button class="btn" value="ok">Guardar encontro</button>
-        </div>
-      </form>
-    `;
+  const dialog = openFormDialog({
+    title: 'Terminar encontro',
+    confirmLabel: 'Guardar encontro',
+    body: html`
+      <p class="small muted">
+        O marcador registado é <b>${scoreline({ score: live.score, format: live.formatId })}</b> e não cumpre o
+        formato escolhido. Indica como terminou: o resultado é determinado a partir daí.
+      </p>
+      <div class="field">
+        <label class="field__label" for="end-reason">Como terminou</label>
+        <select id="end-reason">${raw(options)}</select>
+        <span class="field__hint" id="end-outcome"></span>
+      </div>
+    `,
+    onSubmit: (el) => ({ ok: true, value: el.querySelector('#end-reason').value }),
+  });
 
-    const select = dialog.querySelector('#end-reason');
-    const outcome = dialog.querySelector('#end-outcome');
+  // Dizer, enquanto se escolhe, qual o resultado que daí sai.
+  const select = document.querySelector('#end-reason');
+  const outcome = document.querySelector('#end-outcome');
+  if (select && outcome) {
     const describe = () => {
       const result = resultFor(select.value, live);
       outcome.textContent =
@@ -380,86 +376,65 @@ function promptEnding(live) {
     };
     select.addEventListener('change', describe);
     describe();
+  }
 
-    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
-    dialog.addEventListener('close', () => {
-      const value = dialog.returnValue === 'ok' ? select.value : null;
-      dialog.remove();
-      resolve(value);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
-  });
+  return dialog;
 }
 
 function promptManualSet() {
-  return new Promise((resolve) => {
-    const dialog = document.createElement('dialog');
-    dialog.innerHTML = html`
-      <form method="dialog">
-        <div class="dialog__head"><h2>Introduzir set</h2></div>
-        <div class="dialog__body">
-          <div class="grid grid-2">
-            <div class="field"><label class="field__label" for="ms-a">Os meus jogos</label><input id="ms-a" type="number" min="0" max="20" required></div>
-            <div class="field"><label class="field__label" for="ms-b">Jogos dele</label><input id="ms-b" type="number" min="0" max="20" required></div>
-          </div>
-          <p class="field__hint">Usa esta opção quando o set já terminou e não foi registado ponto a ponto.</p>
-          <p class="field__error" id="ms-error" role="alert"></p>
+  return openFormDialog({
+    title: 'Introduzir set',
+    confirmLabel: 'Adicionar',
+    body: html`
+      <div class="grid grid-2">
+        <div class="field">
+          <label class="field__label" for="ms-a">Os meus jogos</label>
+          <input id="ms-a" type="number" min="0" max="20" inputmode="numeric" />
         </div>
-        <div class="dialog__foot">
-          <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
-          <button class="btn" value="ok">Adicionar</button>
+        <div class="field">
+          <label class="field__label" for="ms-b">Jogos dele</label>
+          <input id="ms-b" type="number" min="0" max="20" inputmode="numeric" />
         </div>
-      </form>
-    `;
-    dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
-    dialog.addEventListener('close', () => {
-      if (dialog.returnValue !== 'ok') {
-        dialog.remove();
-        resolve(null);
-        return;
+      </div>
+      <p class="field__hint">Usa esta opção quando o set já terminou e não foi registado jogo a jogo.</p>
+    `,
+    onSubmit: (el) => {
+      const a = Number(el.querySelector('#ms-a').value);
+      const b = Number(el.querySelector('#ms-b').value);
+      if (!Number.isInteger(a) || !Number.isInteger(b)) {
+        return { ok: false, error: 'Introduz os jogos de cada lado.' };
       }
-      const a = Number(dialog.querySelector('#ms-a').value);
-      const b = Number(dialog.querySelector('#ms-b').value);
-      dialog.remove();
-      resolve([a, b]);
-    });
-    document.body.append(dialog);
-    dialog.showModal();
+      return { ok: true, value: [a, b] };
+    },
   });
 }
 
 function editContextDialog(state, api) {
   const match = state.active;
-  const dialog = document.createElement('dialog');
-  dialog.innerHTML = html`
-    <form method="dialog">
-      <div class="dialog__head"><h2>Editar encontro em curso</h2></div>
-      <div class="dialog__body stack-sm">
-        ${raw(field({ label: 'Adversário', control: `<input id="e-opponent" value="${esc(match.opponent)}" required>` }))}
-        ${raw(
-          field({
-            label: 'Competição',
-            control: select({ id: 'e-competition', options: competitionOptions(state, match.competition), value: match.competition, placeholder: 'Selecionar competição' }),
+  openFormDialog({
+    title: 'Editar encontro em curso',
+    body: html`
+      ${raw(field({ label: 'Adversário', control: `<input id="e-opponent" value="${esc(match.opponent)}">` }))}
+      ${raw(
+        field({
+          label: 'Competição',
+          control: select({
+            id: 'e-competition',
+            options: competitionOptions(state, match.competition),
+            value: match.competition,
+            placeholder: 'Selecionar competição',
           }),
-        )}
-        <div class="grid grid-2">
-          ${raw(field({ label: 'Data', control: `<input id="e-date" type="date" value="${esc(match.date)}">` }))}
-          ${raw(field({ label: 'Hora', control: `<input id="e-time" type="time" value="${esc(match.time)}">` }))}
-          ${raw(field({ label: 'Piso', control: select({ id: 'e-surface', options: SURFACES, value: match.surface }) }))}
-          ${raw(field({ label: 'Condições', control: select({ id: 'e-venue', options: VENUES, value: match.venue }) }))}
-        </div>
+        }),
+      )}
+      <div class="grid grid-2">
+        ${raw(field({ label: 'Data', control: `<input id="e-date" type="date" value="${esc(match.date)}">` }))}
+        ${raw(field({ label: 'Hora', control: `<input id="e-time" type="time" value="${esc(match.time)}">` }))}
+        ${raw(field({ label: 'Piso', control: select({ id: 'e-surface', options: SURFACES, value: match.surface }) }))}
+        ${raw(field({ label: 'Condições', control: select({ id: 'e-venue', options: VENUES, value: match.venue }) }))}
       </div>
-      <div class="dialog__foot">
-        <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
-        <button class="btn" value="ok">Guardar</button>
-      </div>
-    </form>
-  `;
-  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
-  dialog.addEventListener('close', () => {
-    if (dialog.returnValue === 'ok') {
-      const value = (id) => dialog.querySelector(`#${id}`).value.trim();
+    `,
+    onSubmit: (el) => {
+      const value = (id) => el.querySelector(`#${id}`).value.trim();
       const next = {
         opponent: value('e-opponent'),
         competition: value('e-competition'),
@@ -469,15 +444,12 @@ function editContextDialog(state, api) {
         venue: value('e-venue'),
       };
       if (!next.opponent || !next.competition) {
-        toast('Adversário e competição são obrigatórios.', 'bad');
-      } else {
-        api.update((draft) => Object.assign(draft.active, next));
+        return { ok: false, error: 'Adversário e competição são obrigatórios.' };
       }
-    }
-    dialog.remove();
+      api.update((draft) => Object.assign(draft.active, next));
+      return { ok: true, value: next };
+    },
   });
-  document.body.append(dialog);
-  dialog.showModal();
 }
 
 /* --- Vista ---------------------------------------------------------------- */

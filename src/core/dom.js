@@ -107,7 +107,14 @@ export function download(filename, content, mime) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** Um `confirm` com texto proprio, devolvido como promessa. */
+/**
+ * Um `confirm` com texto proprio, devolvido como promessa.
+ *
+ * A resposta e dada no proprio clique, e nao no evento `close` do elemento:
+ * ha navegadores onde esse evento nao chega a disparar, e a promessa ficava
+ * pendente para sempre — a acao que dela dependia nunca acontecia e nada o
+ * indicava. Ver tambem `openFormDialog`.
+ */
 export function confirmDialog(message, { confirmLabel = 'Confirmar', danger = false } = {}) {
   return new Promise((resolve) => {
     const dialog = document.createElement('dialog');
@@ -115,20 +122,29 @@ export function confirmDialog(message, { confirmLabel = 'Confirmar', danger = fa
       <div class="dialog__head"><h2>Confirmar</h2></div>
       <div class="dialog__body"><p>${message}</p></div>
       <div class="dialog__foot">
-        <button class="btn btn--ghost" value="cancel">Cancelar</button>
-        <button class="btn ${danger ? 'btn--clay' : ''}" value="ok">${confirmLabel}</button>
+        <button class="btn btn--ghost" type="button" value="cancel">Cancelar</button>
+        <button class="btn ${danger ? 'btn--clay' : ''}" type="button" value="ok">${confirmLabel}</button>
       </div>
     `;
-    dialog.addEventListener('click', (event) => {
-      const btn = event.target.closest('button');
-      if (!btn) return;
-      dialog.close(btn.value);
-    });
-    dialog.addEventListener('close', () => {
-      const ok = dialog.returnValue === 'ok';
+
+    let settled = false;
+    const finish = (ok) => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
       dialog.remove();
       resolve(ok);
+    };
+
+    dialog.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (button) finish(button.value === 'ok');
     });
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finish(false);
+    });
+
     document.body.append(dialog);
     dialog.showModal();
   });
@@ -145,4 +161,66 @@ export function formatDate(iso, options = { day: '2-digit', month: 'short' }) {
 /** Percentagem inteira segura. */
 export function pct(part, total) {
   return total > 0 ? Math.round((part / total) * 100) : 0;
+}
+
+/**
+ * Diálogo com formulário.
+ *
+ * Existe porque submeter um `<form method="dialog">` fecha a caixa mas nem
+ * sempre dispara o evento `close` — e vários diálogos faziam o seu trabalho
+ * nesse evento, pelo que fechavam sem gravar nada. Aqui o trabalho acontece
+ * na submissão, que é determinística, e o `close` serve apenas para limpar.
+ *
+ * `onSubmit` recebe o elemento do diálogo e devolve:
+ *   - `{ ok: true, value }`   fecha e resolve com `value`
+ *   - `{ ok: false, error }`  mantém aberto e mostra o erro
+ *
+ * @returns {Promise<any|null>} o valor devolvido, ou `null` se cancelado.
+ */
+export function openFormDialog({ title, body, confirmLabel = 'Guardar', cancelLabel = 'Cancelar', onSubmit, danger = false }) {
+  return new Promise((resolve) => {
+    const dialog = document.createElement('dialog');
+    dialog.innerHTML = html`
+      <form novalidate>
+        <div class="dialog__head"><h2>${title}</h2></div>
+        <div class="dialog__body">
+          ${raw(body)}
+          <p class="field__error" data-error role="alert"></p>
+        </div>
+        <div class="dialog__foot">
+          <button class="btn btn--ghost" type="button" data-cancel>${cancelLabel}</button>
+          <button class="btn ${danger ? 'btn--clay' : ''}" type="submit">${confirmLabel}</button>
+        </div>
+      </form>
+    `;
+
+    let settled = false;
+    const finish = (value) => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+
+    dialog.querySelector('[data-cancel]').addEventListener('click', () => finish(null));
+    dialog.addEventListener('cancel', (event) => {
+      event.preventDefault();
+      finish(null);
+    });
+
+    dialog.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const result = onSubmit ? onSubmit(dialog) : { ok: true };
+      if (result && result.ok === false) {
+        dialog.querySelector('[data-error]').textContent = result.error || 'Verifica os campos.';
+        return;
+      }
+      finish(result && 'value' in result ? result.value : true);
+    });
+
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector('input, select, textarea')?.focus();
+  });
 }

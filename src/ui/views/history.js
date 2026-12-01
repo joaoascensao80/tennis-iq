@@ -3,7 +3,7 @@
  * padroes detetados e gestao dos dados (exportar, importar, apagar).
  */
 
-import { html, raw, esc, toast, confirmDialog, download, formatDate } from '../../core/dom.js';
+import { html, raw, esc, toast, confirmDialog, download, formatDate, openFormDialog } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
 import {
   SURFACES,
@@ -280,61 +280,39 @@ function editForm(state, match) {
  * acompanha-o quando o encontro for marcado.
  */
 export function openOpponentDialog(api, onCreated) {
-  const dialog = document.createElement('dialog');
-  dialog.innerHTML = html`
-    <form method="dialog">
-      <div class="dialog__head"><h2>Novo adversário</h2></div>
-      <div class="dialog__body">
-        <div class="field">
-          <label class="field__label" for="no-name">Nome</label>
-          <input id="no-name" maxlength="80" required placeholder="Ex.: Yigit" />
-          <span class="field__hint">Podes avaliá-lo já, mesmo sem encontro marcado.</span>
-          <span class="field__error" id="no-error" role="alert"></span>
-        </div>
+  openFormDialog({
+    title: 'Novo adversário',
+    confirmLabel: 'Criar',
+    body: html`
+      <div class="field">
+        <label class="field__label" for="no-name">Nome</label>
+        <input id="no-name" maxlength="80" placeholder="Ex.: Yigit" />
+        <span class="field__hint">Podes avaliá-lo já, mesmo sem encontro marcado.</span>
       </div>
-      <div class="dialog__foot">
-        <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
-        <button class="btn" value="ok">Criar</button>
-      </div>
-    </form>
-  `;
-
-  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
-  dialog.querySelector('form').addEventListener('submit', (event) => {
-    const name = dialog.querySelector('#no-name').value.trim();
-    if (!name) {
-      event.preventDefault();
-      return;
-    }
-    if (api.state.opponents.some((o) => nameKey(o.name) === nameKey(name))) {
-      event.preventDefault();
-      dialog.querySelector('#no-error').textContent = 'Já existe um adversário com este nome.';
-      return;
-    }
-    dialog.dataset.created = name;
-  });
-
-  dialog.addEventListener('close', () => {
-    const name = dialog.dataset.created;
-    dialog.remove();
-    if (!name) return;
-    let id = '';
-    api.update((draft) => {
-      id = ensureOpponent(draft, name)?.id || '';
-    });
+    `,
+    onSubmit: (dialog) => {
+      const name = dialog.querySelector('#no-name').value.trim();
+      if (!name) return { ok: false, error: 'Introduz o nome do adversário.' };
+      if (api.state.opponents.some((o) => nameKey(o.name) === nameKey(name))) {
+        return { ok: false, error: 'Já existe um adversário com este nome.' };
+      }
+      let id = '';
+      api.update((draft) => {
+        id = ensureOpponent(draft, name)?.id || '';
+      });
+      return { ok: true, value: { id, name } };
+    },
+  }).then((created) => {
+    if (!created) return;
     if (onCreated) {
-      onCreated(id, name);
+      onCreated(created.id, created.name);
       return;
     }
     // Abre logo a avaliação: é para isso que se cria um adversário à parte.
-    setUi({ historyTab: 'opponents', editingOpponentId: id });
+    setUi({ historyTab: 'opponents', editingOpponentId: created.id });
     api.render();
-    api.toast(`${name} criado. Avalia o que já souberes.`);
+    api.toast(`${created.name} criado. Avalia o que já souberes.`);
   });
-
-  document.body.append(dialog);
-  dialog.showModal();
-  dialog.querySelector('#no-name').focus();
 }
 
 /**

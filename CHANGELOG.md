@@ -5,6 +5,35 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.7.0] — 2026-12-01
+
+### Corrigido
+
+- **Vários diálogos fechavam sem fazer nada.** Faziam o seu trabalho no
+  evento `close` do elemento `<dialog>`, que em alguns navegadores não chega
+  a disparar — nem ao submeter um `<form method="dialog">`, nem com
+  `dialog.close()`. A promessa ficava pendente para sempre e a ação nunca
+  acontecia, sem erro nem aviso. Afetava criar um adversário, criar e
+  renomear competições, introduzir um set, editar o encontro em curso,
+  terminar o encontro e **todas as confirmações de ações destrutivas**:
+  eliminar um encontro, cancelar o encontro em curso, restaurar uma cópia,
+  carregar ou remover a demonstração, apagar o histórico, terminar sessão e
+  desligar a sincronização.
+- O trabalho passa a ser feito no próprio clique ou na submissão, que são
+  determinísticos. O `close` serve apenas para limpar.
+
+### Adicionado
+
+- `openFormDialog` em `core/dom.js`: um único diálogo com formulário,
+  validação e mensagem de erro, partilhado pelos seis que existiam
+  duplicados. Erros de validação mantêm a caixa aberta em vez de a fechar.
+- **Guardar uma avaliação avulsa numa ficha.** Avaliando sem adversário
+  escolhido, aparece um botão para a gravar numa ficha nova — antes
+  perdia-se ao sair, e nada o dizia. Com um adversário escolhido, a Tática
+  passa a indicar que guarda sozinho e que não há botão de gravar.
+
+---
+
 ## [2.6.0] — 2026-12-01
 
 ### Corrigido

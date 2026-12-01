@@ -109,7 +109,7 @@ Documentado em [TACTICAL_ENGINE.md](TACTICAL_ENGINE.md).
 | --- | --- |
 | `store.js` | Um objeto de estado, mutações por `update()`, persistência e notificação. |
 | `sync.js` | Modo online opcional (Supabase), com concorrência otimista. |
-| `dom.js` | Interpolação segura de HTML, delegação de eventos, diálogos, descarregamentos. |
+| `dom.js` | Interpolação segura de HTML, delegação de eventos, diálogos, descarregamentos. Os diálogos resolvem no clique ou na submissão, nunca no evento `close` do elemento: há navegadores onde esse evento não dispara e a promessa ficaria pendente para sempre. |
 | `icons.js` | Conjunto de ícones SVG em linha (funciona sem rede). |
 
 ### `src/ui/` — apresentação

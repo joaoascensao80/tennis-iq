@@ -42,6 +42,13 @@ function activeProfile(state) {
   return assessmentTarget(state).profile;
 }
 
+/** Já foi avaliada alguma coisa neste perfil? */
+function hasAssessment(profile) {
+  if (!profile) return false;
+  if (profile.balls?.length) return true;
+  return OPPONENT_TRAITS.some((t) => profile[t.key]) || Boolean(profile.hand) || Boolean(profile.notes);
+}
+
 /** Seletor de quem se está a avaliar, quando não há encontro em curso. */
 function targetPicker(state) {
   if (state.active) return '';
@@ -79,6 +86,16 @@ function targetPicker(state) {
             )
           : ''}
       </div>
+      ${target.kind === 'draft' && hasAssessment(target.profile)
+        ? raw(
+            `<button class="btn btn--block" style="margin-top:var(--space-3)" data-action="tactics:saveDraft">` +
+              `${icon('check')} Guardar esta avaliação numa ficha</button>` +
+              `<span class="field__hint">Caso contrário perde-se ao sair: a avaliação avulsa não fica gravada.</span>`,
+          )
+        : ''}
+      ${target.kind === 'opponent'
+        ? raw('<p class="field__hint">Guarda-se sozinho enquanto avalias. Não há botão de gravar.</p>')
+        : ''}
     `,
   });
 }
@@ -393,6 +410,21 @@ export default {
     'tactics:target': (el, event, api) => {
       setUi({ assessingOpponentId: el.value });
       api.render();
+    },
+
+    'tactics:saveDraft': (el, event, api) => {
+      openOpponentDialog(api, (id, name) => {
+        api.update((draft) => {
+          const entry = draft.opponents.find((o) => o.id === id);
+          if (!entry) return;
+          // A avaliação avulsa passa a ser a ficha dele, e o rascunho limpa-se.
+          entry.profile = { ...draft.draftProfile };
+          draft.draftProfile = { balls: [], notes: '', observed: '', inheritedFrom: '', confirmedAt: '' };
+        });
+        setUi({ assessingOpponentId: id });
+        api.render();
+        api.toast(`Avaliação guardada na ficha de ${name}.`);
+      });
     },
 
     'tactics:newOpponent': (el, event, api) => {

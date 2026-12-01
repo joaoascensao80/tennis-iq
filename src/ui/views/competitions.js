@@ -4,7 +4,7 @@
  * redundantes; renomear atualiza tambem os encontros ja registados.
  */
 
-import { html, raw, esc, toast } from '../../core/dom.js';
+import { html, raw, toast, openFormDialog } from '../../core/dom.js';
 import { nameKey } from '../../domain/model.js';
 
 /** Opcoes para um `<select>` de competicao. */
@@ -69,50 +69,24 @@ export function toggleCompetition(api, index) {
  * @param {(name: string) => void} [onCreated]
  */
 export function openCompetitionDialog(api, onCreated) {
-  const dialog = document.createElement('dialog');
-  dialog.innerHTML = html`
-    <form method="dialog">
-      <div class="dialog__head"><h2>Nova competição</h2></div>
-      <div class="dialog__body">
-        <div class="field">
-          <label class="field__label" for="nc-name">Nome da competição</label>
-          <input id="nc-name" maxlength="150" required placeholder="Ex.: XI Edição All Around" />
-          <span class="field__error" id="nc-error" role="alert"></span>
-        </div>
+  openFormDialog({
+    title: 'Nova competição',
+    confirmLabel: 'Criar e selecionar',
+    body: html`
+      <div class="field">
+        <label class="field__label" for="nc-name">Nome da competição</label>
+        <input id="nc-name" maxlength="150" placeholder="Ex.: XI Edição All Around" />
       </div>
-      <div class="dialog__foot">
-        <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
-        <button class="btn" value="ok">Criar e selecionar</button>
-      </div>
-    </form>
-  `;
-
-  const form = dialog.querySelector('form');
-  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
-
-  form.addEventListener('submit', (event) => {
-    const input = dialog.querySelector('#nc-name');
-    const result = addCompetition(api, input.value);
-    if (!result.ok) {
-      event.preventDefault();
-      dialog.querySelector('#nc-error').textContent = result.error;
-      return;
-    }
-    dialog.dataset.created = result.name;
+    `,
+    onSubmit: (dialog) => {
+      const result = addCompetition(api, dialog.querySelector('#nc-name').value);
+      return result.ok ? { ok: true, value: result.name } : { ok: false, error: result.error };
+    },
+  }).then((name) => {
+    if (!name) return;
+    onCreated?.(name);
+    toast(`Competição "${name}" criada.`);
   });
-
-  dialog.addEventListener('close', () => {
-    const created = dialog.dataset.created;
-    dialog.remove();
-    if (created) {
-      onCreated?.(created);
-      toast(`Competição "${created}" criada.`);
-    }
-  });
-
-  document.body.append(dialog);
-  dialog.showModal();
-  dialog.querySelector('#nc-name').focus();
 }
 
 /** Lista de competicoes para a vista de configuracao. */
@@ -141,33 +115,18 @@ export function competitionList(state) {
 /** Dialogo de renomeacao. */
 export function openRenameDialog(api, index) {
   const current = api.state.competitions[index];
-  const dialog = document.createElement('dialog');
-  dialog.innerHTML = html`
-    <form method="dialog">
-      <div class="dialog__head"><h2>Renomear competição</h2></div>
-      <div class="dialog__body">
-        <div class="field">
-          <label class="field__label" for="rc-name">Nome</label>
-          <input id="rc-name" maxlength="150" required value="${esc(current.name)}" />
-          <span class="field__hint">Os encontros já registados passam a usar o novo nome.</span>
-          <span class="field__error" id="rc-error" role="alert"></span>
-        </div>
+  openFormDialog({
+    title: 'Renomear competição',
+    body: html`
+      <div class="field">
+        <label class="field__label" for="rc-name">Nome</label>
+        <input id="rc-name" maxlength="150" value="${current.name}" />
+        <span class="field__hint">Os encontros já registados passam a usar o novo nome.</span>
       </div>
-      <div class="dialog__foot">
-        <button class="btn btn--ghost" type="button" data-close>Cancelar</button>
-        <button class="btn" value="ok">Guardar</button>
-      </div>
-    </form>
-  `;
-  dialog.querySelector('[data-close]').addEventListener('click', () => dialog.close(''));
-  dialog.querySelector('form').addEventListener('submit', (event) => {
-    const result = renameCompetition(api, index, dialog.querySelector('#rc-name').value);
-    if (!result.ok) {
-      event.preventDefault();
-      dialog.querySelector('#rc-error').textContent = result.error;
-    }
+    `,
+    onSubmit: (dialog) => {
+      const result = renameCompetition(api, index, dialog.querySelector('#rc-name').value);
+      return result.ok ? { ok: true, value: result.name } : { ok: false, error: result.error };
+    },
   });
-  dialog.addEventListener('close', () => dialog.remove());
-  document.body.append(dialog);
-  dialog.showModal();
 }
