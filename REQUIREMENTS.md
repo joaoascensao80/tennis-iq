@@ -179,6 +179,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-84 | Editar qualquer encontro, incluindo o marcador e o perfil do adversário. | ✅ |
 | RF-85 | Eliminar um encontro, com confirmação. | ✅ |
 | RF-86 | Separador de adversários, com confronto direto e perfil. **(M)** | ✅ |
+| RF-86b | Eliminar um adversário, avisando quantos encontros desaparecem com ele. | ✅ |
 | RF-87 | Cartão de confronto direto em destaque. **(M)** | ✅ |
 
 ### 3.9 Competições

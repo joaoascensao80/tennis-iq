@@ -76,7 +76,7 @@ button { font: inherit; color: inherit; }
   to { opacity: 1; transform: none; }
 }
 
-.stack > * + * { margin-top: var(--space-4); }
+.stack > * + * { margin-top: var(--space-6); }
 .stack-sm > * + * { margin-top: var(--space-2); }
 .stack-lg > * + * { margin-top: var(--space-6); }
 
@@ -90,7 +90,7 @@ button { font: inherit; color: inherit; }
 .row-between { justify-content: space-between; }
 .row > .grow { flex: 1; }
 
-.grid { display: grid; gap: var(--space-3); }
+.grid { display: grid; gap: var(--space-4); }
 .grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .grid-auto { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }

@@ -446,6 +446,10 @@ function opponentsPanel(state) {
             <button class="btn btn--ghost btn--sm grow" data-action="history:matchWith" data-id="${entry.id}">
               ${raw(icon('plus'))} Criar encontro
             </button>
+            <button class="btn btn--danger btn--sm" data-action="history:deleteOpponent" data-id="${entry.id}"
+                    aria-label="Eliminar ${entry.name}" title="Eliminar adversário">
+              ${raw(icon('trash'))}
+            </button>
           </div>
           ${raw(assessment)}
           ${entry.matches.length
@@ -671,6 +675,39 @@ export default {
         { silent: true },
       );
     },
+    'history:deleteOpponent': async (el, event, api) => {
+      const id = el.dataset.id;
+      const entry = api.state.opponents.find((o) => o.id === id);
+      if (!entry) return;
+      const matches = api.state.matches.filter((m) => m.opponentId === id || nameKey(m.opponent) === nameKey(entry.name));
+
+      // Um adversário com encontros é recriado a partir deles ao recarregar,
+      // por isso eliminá-lo tem de eliminar também os encontros. Dizê-lo
+      // antes, com o número, em vez de o fazer em silêncio.
+      const ok = await confirmDialog(
+        matches.length
+          ? `${entry.name} tem ${matches.length} ${matches.length === 1 ? 'encontro' : 'encontros'} no histórico. ` +
+              `Eliminar o adversário elimina também ${matches.length === 1 ? 'esse encontro' : 'esses encontros'}. A ação não pode ser anulada.`
+          : `Eliminar a ficha de ${entry.name}? A ação não pode ser anulada.`,
+        { confirmLabel: matches.length ? `Eliminar adversário e ${matches.length}` : 'Eliminar', danger: true },
+      );
+      if (!ok) return;
+
+      api.update((draft) => {
+        draft.opponents = draft.opponents.filter((o) => o.id !== id);
+        draft.matches = draft.matches.filter(
+          (m) => !(m.opponentId === id || nameKey(m.opponent) === nameKey(entry.name)),
+        );
+        if (draft.active && (draft.active.opponentId === id || nameKey(draft.active.opponent) === nameKey(entry.name))) {
+          draft.active = null;
+        }
+      });
+      if (ui.editingOpponentId === id) setUi({ editingOpponentId: null });
+      if (ui.assessingOpponentId === id) setUi({ assessingOpponentId: '' });
+      api.render();
+      api.toast(`${entry.name} eliminado.`);
+    },
+
     'history:matchWith': (el, event, api) => {
       const entry = api.state.opponents.find((o) => o.id === el.dataset.id);
       setUi({ prefillOpponent: entry?.name || '' });

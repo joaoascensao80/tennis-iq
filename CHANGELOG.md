@@ -5,6 +5,30 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.9.0] — 2026-12-01
+
+### Corrigido
+
+- **A parede de caixas nas escalas de avaliação.** Cada escala era um
+  retângulo cheio de 44px, dez seguidos com 17px entre eles: lidos em
+  conjunto pareciam colados. A correção não foi mais espaçamento — foi tirar
+  a caixa. As opções passam a ser texto e só a escolhida ganha forma.
+  Medido antes de mudar, em vez de adivinhado.
+- **O computador tinha menos respiro do que o telemóvel.** O aumento de
+  espaçamento da versão anterior só se aplicava abaixo de 560px; o cartão
+  ficava com 16px de preenchimento no ecrã grande contra 20px no pequeno.
+  Passa a 20px em todas as larguras, com mais espaço entre cartões, entre
+  campos e dentro de cada linha de avaliação.
+
+### Adicionado
+
+- **Eliminar adversários**, no Histórico → Adversários. Um adversário com
+  encontros seria recriado a partir deles ao recarregar, por isso a
+  confirmação diz quantos encontros vão também desaparecer, e o botão
+  nomeia-os.
+
+---
+
 ## [2.8.0] — 2026-12-01
 
 ### Alterado
