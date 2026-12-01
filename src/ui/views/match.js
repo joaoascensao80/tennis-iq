@@ -15,6 +15,7 @@ import {
   DEFAULT_FORMAT,
   POINT_TAGS,
   ENDINGS,
+  DECIDERS,
   createMatch,
   ensureOpponent,
   resultFor,
@@ -98,6 +99,17 @@ function newMatchForm(state) {
                   options: Object.values(FORMATS).map((f) => ({ value: f.id, label: f.label })),
                   value: DEFAULT_FORMAT,
                 }),
+              }),
+            )}
+            ${raw(
+              field({
+                label: 'Set decisivo',
+                control: select({
+                  id: 'f-decider',
+                  options: DECIDERS.map((d) => ({ value: d.key, label: d.label })),
+                  value: 'set',
+                }),
+                hint: 'Aplica-se ao último set do melhor de 3 ou de 5. Nos outros formatos é ignorado.',
               }),
             )}
             ${raw(
@@ -187,7 +199,7 @@ function gameBox(state, live) {
     big = [label.me, label.opp];
     note = moments.map((m) => m.text).join(' · ') || label.note;
   } else if (live.tiebreak) {
-    caption = `Tie-break (Set ${setNumber})`;
+    caption = live.superDecider ? 'Super tie-break · decide o encontro' : `Tie-break (Set ${setNumber})`;
     big = live.tiebreak.map(String);
     note = `Até ${live.tiebreakTarget} pontos`;
   } else {
@@ -510,6 +522,7 @@ export default {
         surface: value('f-surface'),
         venue: value('f-venue'),
         format: value('f-format'),
+        decider: value('f-decider'),
       };
       if (!context.competition || !context.opponent || !context.date || !context.time) {
         toast('Preenche competição, adversário, data e hora.', 'bad');

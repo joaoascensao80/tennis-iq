@@ -14,13 +14,14 @@ import {
   UNCOMFORTABLE_BALLS,
   RESULTS,
   ENDINGS,
+  DECIDERS,
   normalizeMatch,
   validateBackup,
   ensureOpponent,
   resultFor,
   nameKey,
 } from '../../domain/model.js';
-import { derive, compactScore, scoreline, setIsWon, formatOf } from '../../domain/scoring.js';
+import { derive, compactScore, scoreline, setIsWon, formatOf, decidingSetIndex } from '../../domain/scoring.js';
 import { opponents, patterns } from '../../domain/stats.js';
 import { TACTIC_BY_ID } from '../../tactics/rules.js';
 import { exportJSON, replaceState } from '../../core/store.js';
@@ -171,6 +172,16 @@ function editForm(state, match) {
               )}
               ${raw(
                 field({
+                  label: 'Set decisivo',
+                  control: select({
+                    id: 'ed-decider',
+                    options: DECIDERS.map((d) => ({ value: d.key, label: d.label })),
+                    value: match.decider || 'set',
+                  }),
+                }),
+              )}
+              ${raw(
+                field({
                   label: 'Como terminou',
                   control: select({
                     id: 'ed-ending',
@@ -258,7 +269,7 @@ function editForm(state, match) {
  * O identificador é permanente desde já, por isso a avaliação feita agora
  * acompanha-o quando o encontro for marcado.
  */
-function openOpponentDialog(api) {
+export function openOpponentDialog(api, onCreated) {
   const dialog = document.createElement('dialog');
   dialog.innerHTML = html`
     <form method="dialog">
@@ -301,6 +312,10 @@ function openOpponentDialog(api) {
     api.update((draft) => {
       id = ensureOpponent(draft, name)?.id || '';
     });
+    if (onCreated) {
+      onCreated(id, name);
+      return;
+    }
     // Abre logo a avaliação: é para isso que se cria um adversário à parte.
     setUi({ historyTab: 'opponents', editingOpponentId: id });
     api.render();
@@ -744,9 +759,19 @@ export default {
 
       // Validacao estrita: 7:0 ou 8:3 nao sao resultados de set possiveis.
       const cfg = formatOf({ format: value('ed-format') });
-      const invalid = parsed.find((games) => !setIsWon(games, cfg));
-      if (invalid) {
-        toast(`${invalid[0]}:${invalid[1]} não é um resultado de set possível neste formato.`, 'bad');
+      const decider = value('ed-decider');
+      const superIndex = decider === 'super' ? decidingSetIndex(cfg) : -1;
+      const badIndex = parsed.findIndex(
+        (games, index) => !setIsWon(games, cfg, { super: index === superIndex }),
+      );
+      if (badIndex !== -1) {
+        const [a, b] = parsed[badIndex];
+        toast(
+          badIndex === superIndex
+            ? `O set decisivo é um super tie-break: regista-o como 1:0 ou 0:1, não ${a}:${b}.`
+            : `${a}:${b} não é um resultado de set possível neste formato.`,
+          'bad',
+        );
         return;
       }
       if (cfg.setsToWin > 0) {
@@ -778,6 +803,7 @@ export default {
           surface: value('ed-surface'),
           venue: value('ed-venue'),
           format: value('ed-format'),
+          decider: value('ed-decider'),
           ending: value('ed-ending'),
           used: form.querySelector('#ed-used').value,
           notes: form.querySelector('#ed-notes').value,

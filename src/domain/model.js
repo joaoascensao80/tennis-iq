@@ -24,15 +24,6 @@ export const FORMATS = {
     tiebreakTo: 7,
     finalSet: 'tiebreak',
   },
-  bo3super: {
-    id: 'bo3super',
-    label: 'Melhor de 3 (super tie-break no 3.º)',
-    setsToWin: 2,
-    gamesPerSet: 6,
-    tiebreakAt: 6,
-    tiebreakTo: 7,
-    finalSet: 'super',
-  },
   bo5: {
     id: 'bo5',
     label: 'Melhor de 5 sets',
@@ -74,6 +65,24 @@ export const FORMATS = {
 };
 
 export const DEFAULT_FORMAT = 'bo3';
+
+/**
+ * Como se decide o último set de um encontro a mais de um set.
+ *
+ * `set`   — set normal, com tie-break a 6-6 como em qualquer outro.
+ * `super` — em vez de um set joga-se um super tie-break a 10 pontos, que
+ *           fica registado como 1-0 em jogos.
+ */
+export const DECIDERS = [
+  { key: 'set', label: 'Set normal (tie-break a 6-6)' },
+  { key: 'super', label: 'Super tie-break a 10 pontos' },
+];
+export const DECIDER_KEYS = DECIDERS.map((d) => d.key);
+
+/** O último set admite escolha? Só em encontros a mais de um set. */
+export function hasDecider(format) {
+  return (FORMATS[format]?.setsToWin || 0) >= 2;
+}
 
 /**
  * Caracteristicas observaveis do adversario.
@@ -361,7 +370,14 @@ export function normalizeMatch(input) {
   }
   // O pro set passou a ser até 9 jogos; o identificador antigo é convertido.
   if (match.format === 'pro8') match.format = 'pro9';
+  // O super tie-break deixou de ser um formato à parte e passou a ser uma
+  // opção de set decisivo, aplicável tanto a melhor de 3 como a melhor de 5.
+  if (match.format === 'bo3super') {
+    match.format = 'bo3';
+    match.decider = 'super';
+  }
   if (!FORMATS[match.format]) match.format = DEFAULT_FORMAT;
+  match.decider = DECIDER_KEYS.includes(match.decider) ? match.decider : 'set';
 
   match.profile = { ...emptyOpponentProfile(), ...(match.profile || {}) };
   if (match.profile.ball && !match.profile.balls?.length) {
@@ -464,6 +480,7 @@ export function createMatch(context, { profile = emptyOpponentProfile(), firstSe
     surface: context.surface,
     venue: context.venue,
     format: context.format,
+    decider: context.decider,
     profile: { ...emptyOpponentProfile(), ...profile },
     score: { seed: [], log: [], firstServer: firstServer === 1 ? 1 : 0 },
     feedback: {},

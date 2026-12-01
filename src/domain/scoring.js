@@ -58,10 +58,13 @@ function newSet() {
  *
  * Em pro set de 8 jogos a regra e a mesma deslocada: 8:0 a 8:6, 9:7 e 9:8.
  */
-export function setIsWon(games, cfg) {
+export function setIsWon(games, cfg, options = {}) {
   const [a, b] = games;
   if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) return false;
   if (cfg.finalSet === 'none') return false;
+
+  // Um super tie-break a decidir o encontro vale um set e regista-se 1-0.
+  if (options.super) return (a === 1 && b === 0) || (a === 0 && b === 1);
 
   const target = cfg.gamesPerSet;
   const tb = cfg.tiebreakAt;
@@ -86,9 +89,18 @@ export function isPlausibleSetScore(games, cfg) {
   return Math.max(a, b) <= cfg.tiebreakAt;
 }
 
-function tiebreakTargetFor(setIndex, cfg) {
-  const isFinalSet = cfg.setsToWin > 0 && setIndex === cfg.setsToWin * 2 - 2;
-  if (isFinalSet && cfg.finalSet === 'super') return 10;
+/** Indice (base 0) do set decisivo de um formato, ou -1 se nao existir. */
+export function decidingSetIndex(cfg) {
+  return cfg.setsToWin >= 2 ? cfg.setsToWin * 2 - 2 : -1;
+}
+
+/** O set em curso e um super tie-break em vez de um set? */
+function isSuperDecider(setIndex, cfg, decider) {
+  return decider === 'super' && setIndex === decidingSetIndex(cfg);
+}
+
+function tiebreakTargetFor(setIndex, cfg, decider) {
+  if (isSuperDecider(setIndex, cfg, decider)) return 10;
   return cfg.tiebreakTo;
 }
 
@@ -151,9 +163,13 @@ export function derive(match) {
     });
   }
 
+  const decider = match?.decider === 'super' ? 'super' : 'set';
+
   let current = newSet();
   let points = [0, 0];
-  let tiebreak = null;
+  // Quando o set decisivo e um super tie-break, comeca ja em tie-break: nao
+  // se jogam jogos nenhuns, joga-se um tie-break a 10 que vale o set.
+  let tiebreak = isSuperDecider(sets.length, cfg, decider) ? [0, 0] : null;
   let serverOverride = null;
   let gamesPlayed = 0;
 
@@ -179,10 +195,11 @@ export function derive(match) {
   const closeSet = () => {
     current.closed = true;
     current.winner = current.games[0] > current.games[1] ? ME : OPP;
+    current.super = Boolean(current.tiebreak) && current.games[0] + current.games[1] === 1;
     sets.push(current);
     current = newSet();
     points = [0, 0];
-    tiebreak = null;
+    tiebreak = isSuperDecider(sets.length, cfg, decider) ? [0, 0] : null;
   };
 
   const winGame = (side) => {
@@ -262,7 +279,7 @@ export function derive(match) {
 
       if (tiebreak) {
         tiebreak[side] += 1;
-        const target = tiebreakTargetFor(sets.length, cfg);
+        const target = tiebreakTargetFor(sets.length, cfg, decider);
         if (tiebreakWon(tiebreak, target)) {
           current.tiebreak = [...tiebreak];
           current.games[side] += 1;
@@ -290,7 +307,8 @@ export function derive(match) {
     current: complete ? null : current,
     points: complete ? [0, 0] : points,
     tiebreak: complete ? null : tiebreak,
-    tiebreakTarget: tiebreakTargetFor(sets.length, cfg),
+    superDecider: !complete && isSuperDecider(sets.length, cfg, decider),
+    tiebreakTarget: tiebreakTargetFor(sets.length, cfg, decider),
     setsWon: won,
     complete,
     winner,
@@ -345,8 +363,14 @@ export function addManualSet(match, a, b, tiebreak) {
   if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0) {
     return { ok: false, error: 'Introduz dois números de jogos.' };
   }
-  if (!setIsWon([a, b], cfg)) {
-    return { ok: false, error: `Resultado de set inválido para o formato ${cfg.label.toLowerCase()}.` };
+  const superSet = state.superDecider;
+  if (!setIsWon([a, b], cfg, { super: superSet })) {
+    return {
+      ok: false,
+      error: superSet
+        ? 'O set decisivo é um super tie-break: regista-o como 1-0 ou 0-1.'
+        : `Resultado de set inválido para o formato ${cfg.label.toLowerCase()}.`,
+    };
   }
   match.score.log.push({ k: 'm', a, b, ...(tiebreak ? { tb: tiebreak } : {}) });
   return { ok: true };
@@ -460,10 +484,18 @@ export function gameSituation(state, playerName = 'Tu', opponentName = 'Adversá
   return `${names[server]} serve para ${closesMatch ? 'o encontro' : 'o set'}`;
 }
 
+/** Um set ganho por super tie-break regista-se como um unico jogo. */
+export function isSuperSet(set) {
+  return Boolean(set?.tiebreak) && set.games[0] + set.games[1] === 1;
+}
+
 /** Marcador em texto: "6:4 · 3:2" (com tie-breaks em expoente). */
 export function scoreline(match, { withCurrent = true } = {}) {
   const state = derive(match);
   const parts = state.sets.map((s) => {
+    // Um super tie-break vale o set: mostra-se a contagem de pontos entre
+    // parêntesis retos, como é convenção, em vez de um enganador 1:0.
+    if (isSuperSet(s)) return `[${s.tiebreak[0]}:${s.tiebreak[1]}]`;
     const base = `${s.games[0]}:${s.games[1]}`;
     return s.tiebreak ? `${base}(${Math.min(...s.tiebreak)})` : base;
   });
@@ -476,7 +508,9 @@ export function scoreline(match, { withCurrent = true } = {}) {
 /** Marcador compacto para listas: "6–4, 6–2". */
 export function compactScore(match) {
   const state = derive(match);
-  const parts = state.sets.map((s) => `${s.games[0]}–${s.games[1]}`);
+  const parts = state.sets.map((s) =>
+    isSuperSet(s) ? `[${s.tiebreak[0]}–${s.tiebreak[1]}]` : `${s.games[0]}–${s.games[1]}`,
+  );
   if (state.current && (state.current.games[0] || state.current.games[1])) {
     parts.push(`${state.current.games[0]}–${state.current.games[1]}`);
   }

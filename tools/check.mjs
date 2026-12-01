@@ -179,19 +179,62 @@ test('6-6 abre tie-break e fecha a 7 com dois de diferença', () => {
   assert.deepEqual(state.sets[0].tiebreak, [8, 6]);
 });
 
-test('super tie-break no terceiro set vai a 10', () => {
-  const match = newMatch({ format: 'bo3super' });
+test('o set decisivo pode ser um super tie-break, no lugar do set', () => {
+  const match = newMatch({ decider: 'super' });
   addManualSet(match, 6, 4);
   addManualSet(match, 4, 6);
-  for (let i = 0; i < 6; i += 1) {
-    winGame(match, ME);
-    winGame(match, OPP);
-  }
-  assert.equal(derive(match).tiebreakTarget, 10);
+
+  let state = derive(match);
+  assert.ok(state.tiebreak, 'o decisivo começa já em tie-break, sem se jogarem jogos');
+  assert.equal(state.superDecider, true);
+  assert.equal(state.tiebreakTarget, 10);
+
   points(match, ME, 10);
-  const state = derive(match);
+  state = derive(match);
   assert.equal(state.complete, true);
   assert.equal(state.winner, ME);
+  assert.deepEqual(state.sets[2].games, [1, 0], 'vale um set e regista-se 1-0');
+  assert.deepEqual(state.sets[2].tiebreak, [10, 0]);
+  assert.match(compactScore(match), /\[10–0\]$/, 'mostra-se entre parêntesis retos');
+});
+
+test('no melhor de 5 o super tie-break é o quinto set', () => {
+  const match = newMatch({ format: 'bo5', decider: 'super' });
+  addManualSet(match, 6, 0);
+  addManualSet(match, 0, 6);
+  assert.equal(derive(match).superDecider, false, 'o terceiro set ainda é um set normal');
+  addManualSet(match, 6, 0);
+  addManualSet(match, 0, 6);
+  const state = derive(match);
+  assert.equal(state.superDecider, true);
+  assert.equal(state.tiebreakTarget, 10);
+});
+
+test('o set decisivo normal continua a ser um set', () => {
+  const match = newMatch({ decider: 'set' });
+  addManualSet(match, 6, 4);
+  addManualSet(match, 4, 6);
+  const state = derive(match);
+  assert.equal(state.superDecider, false);
+  assert.equal(state.tiebreak, null);
+  assert.equal(state.tiebreakTarget, 7);
+});
+
+test('o super tie-break só aceita 1-0 como resultado de set', () => {
+  const match = newMatch({ decider: 'super' });
+  addManualSet(match, 6, 4);
+  addManualSet(match, 4, 6);
+  const bad = addManualSet(match, 6, 4);
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /super tie-break/i);
+  assert.equal(addManualSet(match, 1, 0).ok, true);
+});
+
+test('o formato antigo com super tie-break é convertido', () => {
+  const match = normalizeMatch({ ...context, format: 'bo3super' });
+  assert.equal(match.format, 'bo3');
+  assert.equal(match.decider, 'super');
+  assert.equal(normalizeMatch({ ...context }).decider, 'set', 'o normal é set decisivo normal');
 });
 
 test('o encontro termina ao fim de dois sets', () => {

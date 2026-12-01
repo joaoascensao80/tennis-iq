@@ -26,6 +26,8 @@ export const ui = {
   editingOpponentId: null,
   /** Encontro: nome a pré-preencher no formulário de novo encontro */
   prefillOpponent: '',
+  /** Tática: ficha de adversário a avaliar quando não há encontro ('' = rascunho) */
+  assessingOpponentId: '',
   /** Tática: mostrar regras não aplicáveis */
   showExcluded: false,
   /** Encontro: etiqueta pendente para o próximo ponto */

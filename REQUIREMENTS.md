@@ -69,7 +69,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | RF-03 | Registar as bolas que o incomodam (seleção múltipla): alta, baixa, rápida, lenta, profunda, curta, com ângulo. | ✅ |
 | RF-04 | Registar observações em texto livre sobre o adversário. | ✅ |
 | RF-05 | Avaliar sem criar encontro, para preparação antecipada. | ✅ |
-| RF-05b | Criar um adversário sem encontro marcado, avaliá-lo com antecedência e guardar essa ficha. | ✅ |
+| RF-05b | Criar um adversário sem encontro marcado, avaliá-lo com antecedência e guardar essa ficha. Acessível tanto na Tática como no Histórico. | ✅ |
 | RF-05c | Criar o encontro a partir da ficha de um adversário, com o nome já preenchido. | ✅ |
 | RF-06 | Ao criar um encontro contra um adversário já conhecido, carregar o perfil do encontro anterior; na falta dele, o da ficha do adversário. | ✅ |
 | RF-06b | O perfil carregado fica assinalado como por confirmar, com ação explícita para confirmar ou corrigir em campo. | ✅ |
@@ -106,7 +106,8 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | # | Requisito | Estado |
 | --- | --- | --- |
 | RF-30 | Criar um encontro com competição (obrigatória), adversário, data, hora, piso, condições e formato. | ✅ |
-| RF-31 | Suportar os formatos: 1 set, melhor de 3, melhor de 3 com super tie-break, melhor de 5, pro set até 9 jogos (tie-break a 10 pontos, jogado a 8-8) e treino. | ✅ |
+| RF-31 | Suportar os formatos: 1 set, melhor de 3, melhor de 5, pro set até 9 jogos (tie-break a 10 pontos, jogado a 8-8) e treino. | ✅ |
+| RF-31b | No melhor de 3 e no melhor de 5, escolher se o último set é um set normal ou um super tie-break a 10 pontos que o substitui. | ✅ |
 | RF-32 | Registar o marcador **jogo a jogo**. É o modo predefinido e o único necessário. | ✅ |
 | RF-33 | Registar ponto a ponto com 0/15/30/40, iguais e vantagem, como modo opcional. **(M)** | ✅ |
 | RF-33b | No registo ao jogo, mostrar o set em curso em destaque e avisar quem serve para o set ou para o encontro. | ✅ |
@@ -237,7 +238,7 @@ Estado: **✅ implementado** · **◐ parcial** · **○ não implementado**
 | # | Regra |
 | --- | --- |
 | RN-01 | Os únicos resultados de set possíveis são 6:0 a 6:4, 7:5 e 7:6. No pro set, 9:0 a 9:7 e 9:8. Resultados como 7:0, 8:3 ou 10:8 são recusados. |
-| RN-02 | O tie-break joga-se a 7 pontos com dois de diferença; o super tie-break do set decisivo, a 10. |
+| RN-02 | O tie-break joga-se a 7 pontos com dois de diferença. Um super tie-break a decidir o encontro joga-se a 10, substitui o último set e regista-se como 1-0 em jogos. |
 | RN-03 | O serviço alterna a cada jogo; no tie-break, um ponto e depois de dois em dois. Um jogo ganho por quem recebe é um break; por quem serve, um serviço mantido. |
 | RN-04 | Só existe um encontro em curso de cada vez. |
 | RN-05 | Um encontro só entra no histórico quando é terminado. |

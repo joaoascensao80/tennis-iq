@@ -1268,6 +1268,13 @@ input[type="time"] {
 /* Abaixo de 560px as escalas passam sempre a ocupar a largura toda. O rótulo
    fica por cima do controlo em vez de disputar a mesma linha com ele. */
 @media (max-width: 560px) {
+  /* Num telemóvel, dois campos por linha não cabem: os seletores de data e
+     hora do iOS têm largura própria e acabavam sobrepostos. Passam a ocupar
+     uma linha cada. */
+  .grid-2,
+  .grid-3 {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .rating-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2);

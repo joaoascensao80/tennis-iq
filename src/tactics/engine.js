@@ -60,7 +60,9 @@ const RISKY_TACTICS = new Set(['change-line', 'come-to-net', 'vary-depth', 'take
  * @param {object} [overrides] permite avaliar um cenario sem encontro criado
  */
 export function buildContext(state, match, overrides = {}) {
-  const profile = match ? match.profile : state.draftProfile;
+  // Sem encontro em curso pode estar a avaliar-se a ficha de um adversário
+  // guardado, em vez do rascunho avulso.
+  const profile = match ? match.profile : overrides.profile || state.draftProfile;
   const live = match ? derive(match) : null;
 
   return {

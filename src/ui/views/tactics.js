@@ -12,12 +12,75 @@ import { scoreline } from '../../domain/scoring.js';
 import { buildContext, buildPlan } from '../../tactics/engine.js';
 import { GROUND_RULES } from '../../tactics/rules.js';
 import { ui, setUi } from '../uistate.js';
+import { openOpponentDialog } from './history.js';
 import { reviewCard, reviewActions } from './review.js';
-import { card, ratingRow, chipGroup, planCard, advice, checkItem, field } from '../components.js';
+import { card, ratingRow, chipGroup, planCard, advice, checkItem, field, select } from '../components.js';
 
 /** Perfil ativo: o do encontro em curso, ou o rascunho de avaliacao avulsa. */
+/**
+ * De quem é o perfil que está a ser avaliado.
+ *
+ * Com um encontro em curso é sempre o desse encontro. Sem encontro, pode ser
+ * a ficha de um adversário guardado — é assim que se avalia alguém com quem
+ * ainda não há jogo marcado — ou o rascunho avulso.
+ */
+function assessmentTarget(state) {
+  if (state.active) {
+    return { profile: state.active.profile, name: state.active.opponent, id: state.active.opponentId, kind: 'match' };
+  }
+  const entry = ui.assessingOpponentId
+    ? state.opponents.find((o) => o.id === ui.assessingOpponentId)
+    : null;
+  if (entry) {
+    entry.profile ||= {};
+    return { profile: entry.profile, name: entry.name, id: entry.id, kind: 'opponent' };
+  }
+  return { profile: state.draftProfile, name: '', id: '', kind: 'draft' };
+}
+
 function activeProfile(state) {
-  return state.active ? state.active.profile : state.draftProfile;
+  return assessmentTarget(state).profile;
+}
+
+/** Seletor de quem se está a avaliar, quando não há encontro em curso. */
+function targetPicker(state) {
+  if (state.active) return '';
+  const target = assessmentTarget(state);
+  const options = [
+    { value: '', label: 'Avaliação avulsa (não guardada)' },
+    ...state.opponents.map((o) => ({ value: o.id, label: o.name })),
+  ];
+
+  return card({
+    title: 'Quem estás a avaliar',
+    iconName: 'users',
+    body: html`
+      ${raw(
+        field({
+          control: select({
+            id: 'assess-target',
+            options,
+            value: ui.assessingOpponentId,
+            action: 'tactics:target',
+          }),
+          hint:
+            target.kind === 'opponent'
+              ? `A avaliação fica guardada na ficha de ${target.name} e serve de ponto de partida quando marcares o encontro.`
+              : 'Escolhe um adversário para a avaliação ficar guardada, ou cria um novo.',
+        }),
+      )}
+      <div class="row">
+        <button class="btn btn--ghost btn--sm grow" data-action="tactics:newOpponent">
+          ${raw(icon('plus'))} Novo adversário
+        </button>
+        ${target.kind === 'opponent'
+          ? raw(
+              `<button class="btn btn--ghost btn--sm grow" data-action="tactics:matchWith">${icon('ball')} Criar encontro</button>`,
+            )
+          : ''}
+      </div>
+    `,
+  });
 }
 
 function activeChecks(state) {
@@ -216,11 +279,17 @@ export default {
   },
 
   render(state) {
-    const ctx = buildContext(state, state.active);
+    const target = assessmentTarget(state);
+    const ctx = buildContext(state, state.active, {
+      profile: target.profile,
+      opponentId: target.id,
+      opponentName: target.name,
+    });
     const plan = buildPlan(ctx, 3);
 
     return html`
       ${raw(opponentStrip(state))}
+      ${raw(targetPicker(state))}
       ${raw(inheritedBanner(state))}
       ${raw(assessmentCard(state))}
       ${raw(planCard(plan.plan))}
@@ -265,7 +334,7 @@ export default {
     'tactics:rate': (el, event, api) => {
       const { field: key, value } = el.dataset;
       api.update((state) => {
-        const profile = state.active ? state.active.profile : state.draftProfile;
+        const profile = assessmentTarget(state).profile;
         profile[key] = profile[key] === value ? '' : value;
       });
     },
@@ -273,7 +342,7 @@ export default {
     'tactics:ball': (el, event, api) => {
       const { value } = el.dataset;
       api.update((state) => {
-        const profile = state.active ? state.active.profile : state.draftProfile;
+        const profile = assessmentTarget(state).profile;
         profile.balls = Array.isArray(profile.balls) ? profile.balls : [];
         const index = profile.balls.indexOf(value);
         if (index === -1) profile.balls.push(value);
@@ -284,7 +353,7 @@ export default {
     'tactics:notes': (el, event, api) => {
       api.update(
         (state) => {
-          const profile = state.active ? state.active.profile : state.draftProfile;
+          const profile = assessmentTarget(state).profile;
           profile.notes = el.value;
         },
         { silent: true },
@@ -294,7 +363,7 @@ export default {
     'tactics:observed': (el, event, api) => {
       api.update(
         (state) => {
-          const profile = state.active ? state.active.profile : state.draftProfile;
+          const profile = assessmentTarget(state).profile;
           profile.observed = el.value;
         },
         { silent: true },
@@ -319,6 +388,25 @@ export default {
         if (draft.active) draft.active.profile.confirmedAt = new Date().toISOString();
       });
       api.toast('Avaliação confirmada.');
+    },
+
+    'tactics:target': (el, event, api) => {
+      setUi({ assessingOpponentId: el.value });
+      api.render();
+    },
+
+    'tactics:newOpponent': (el, event, api) => {
+      openOpponentDialog(api, (id, name) => {
+        setUi({ assessingOpponentId: id });
+        api.render();
+        api.toast(`${name} criado. A avaliação fica guardada na ficha dele.`);
+      });
+    },
+
+    'tactics:matchWith': (el, event, api) => {
+      const entry = api.state.opponents.find((o) => o.id === ui.assessingOpponentId);
+      setUi({ prefillOpponent: entry?.name || '' });
+      api.go('match');
     },
 
     'tactics:toMatch': (el, event, api) => api.go('match'),

@@ -321,7 +321,7 @@ Ao publicar uma versão nova é preciso alterar a constante `CACHE` em `sw.js`.
 
 ## 8. Verificação
 
-`npm run check` corre `tools/check.mjs`: 68 verificações sobre
+`npm run check` corre `tools/check.mjs`: 72 verificações sobre
 
 - **marcador** — jogos, vantagens, tie-breaks, super tie-break, desfazer,
   serviço, break, set e match points, formatos;

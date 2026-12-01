@@ -5,6 +5,34 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.4.0] — 2026-12-01
+
+Segunda ronda a partir de uso real.
+
+### Corrigido
+
+- **Data e hora continuavam sobrepostas no telemóvel.** A correção anterior
+  deixava os dois campos a partilhar a linha e dependia de o iOS respeitar a
+  largura pedida. Abaixo de 560px cada campo passa a ocupar uma linha
+  inteira, o que não depende do comportamento do navegador.
+- **A criação de adversários sem encontro estava escondida** no Histórico.
+  Passa a haver um seletor «Quem estás a avaliar» no topo da Tática, onde se
+  escolhe um adversário guardado ou se cria um novo — e a avaliação fica
+  guardada na ficha dele.
+
+### Alterado
+
+- **O super tie-break passou a ser uma opção de set decisivo**, em vez de um
+  formato à parte. Aplica-se ao melhor de 3 e ao melhor de 5, e substitui
+  mesmo o último set: começa já em tie-break a 10 pontos, sem se jogarem
+  jogos, e vale um set. No marcador aparece como `[10–8]`.
+- O set decisivo escolhe-se no formulário do encontro e pode ser corrigido na
+  edição. Encontros gravados no formato antigo são convertidos.
+
+As verificações automáticas passaram de 68 para 72.
+
+---
+
 ## [2.3.0] — 2026-11-30
 
 Primeira ronda de correções a partir de uso real no telemóvel, com a
