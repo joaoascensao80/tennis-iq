@@ -29,6 +29,7 @@ import {
   addPoint,
   addGame,
   addManualSet,
+  parseSetText,
   undo,
   scoreline,
   ME,
@@ -247,7 +248,11 @@ function liveMatch(state) {
   const pointsMode = state.settings.scoringMode === 'points';
   const detailed = state.settings.detailedPoints && pointsMode;
 
-  const trackServe = state.settings.trackServe && pointsMode;
+  // Num tie-break contam-se sempre pontos, mesmo com o registo ao jogo:
+  // era isto que fazia o super tie-break fechar aos 6 "jogos".
+  const inTiebreak = Boolean(live.tiebreak);
+  const scoringPoints = pointsMode || inTiebreak;
+  const trackServe = state.settings.trackServe && pointsMode && !inTiebreak;
   const serverName = live.server === ME ? state.settings.playerName || 'Tu' : match.opponent;
 
   const actionButtons = live.complete
@@ -270,12 +275,17 @@ function liveMatch(state) {
           : ''}
         <div class="point-buttons">
           <button class="btn" data-action="match:score" data-side="0">
-            ${raw(icon('plus'))} ${pointsMode ? 'Ponto meu' : 'Jogo meu'}
+            ${raw(icon('plus'))} ${scoringPoints ? 'Ponto meu' : 'Jogo meu'}
           </button>
           <button class="btn btn--clay" data-action="match:score" data-side="1">
-            ${raw(icon('plus'))} ${pointsMode ? 'Ponto dele' : 'Jogo dele'}
+            ${raw(icon('plus'))} ${scoringPoints ? 'Ponto dele' : 'Jogo dele'}
           </button>
         </div>
+        ${inTiebreak && !pointsMode
+          ? raw(
+              `<span class="field__hint">Tie-break: regista ponto a ponto. Volta aos jogos quando o set fechar.</span>`,
+            )
+          : ''}
         ${detailed
           ? raw(
               `<div class="filterbar" style="margin-top:var(--space-2)" role="group" aria-label="Etiqueta do próximo ponto">` +
@@ -381,30 +391,28 @@ function promptEnding(live) {
   return dialog;
 }
 
-function promptManualSet() {
+function promptManualSet(cfg, superSet) {
+  // Um so campo, na notacao de sempre: 6:4, 7:6(5) ou, no super tie-break
+  // decisivo, os pontos (10:8). Era aqui que faltava poder dar o tie-break.
+  const exemplo = superSet ? '10:8' : `${cfg.tiebreakAt + 1}:${cfg.tiebreakAt}(5)`;
   return openFormDialog({
-    title: 'Introduzir set',
+    title: superSet ? 'Introduzir super tie-break' : 'Introduzir set',
     confirmLabel: 'Adicionar',
     body: html`
-      <div class="grid grid-2">
-        <div class="field">
-          <label class="field__label" for="ms-a">Os meus jogos</label>
-          <input id="ms-a" type="number" min="0" max="20" inputmode="numeric" />
-        </div>
-        <div class="field">
-          <label class="field__label" for="ms-b">Jogos dele</label>
-          <input id="ms-b" type="number" min="0" max="20" inputmode="numeric" />
-        </div>
+      <div class="field">
+        <label class="field__label" for="ms-set">${superSet ? 'Pontos do super tie-break' : 'Resultado do set'}</label>
+        <input id="ms-set" type="text" inputmode="numeric" autocomplete="off" placeholder="${esc(exemplo)}" />
       </div>
-      <p class="field__hint">Usa esta opção quando o set já terminou e não foi registado jogo a jogo.</p>
+      <p class="field__hint">
+        ${superSet
+          ? 'Os meus pontos primeiro: 10:8, 7:10. Vai aos 10, com dois de diferença.'
+          : 'Os meus jogos primeiro. Se o set foi ao tie-break, acrescenta entre parêntesis os pontos de quem o perdeu: 7:6(5).'}
+      </p>
     `,
     onSubmit: (el) => {
-      const a = Number(el.querySelector('#ms-a').value);
-      const b = Number(el.querySelector('#ms-b').value);
-      if (!Number.isInteger(a) || !Number.isInteger(b)) {
-        return { ok: false, error: 'Introduz os jogos de cada lado.' };
-      }
-      return { ok: true, value: [a, b] };
+      const parsed = parseSetText(el.querySelector('#ms-set').value, cfg, { super: superSet });
+      if (!parsed.ok) return { ok: false, error: parsed.error };
+      return { ok: true, value: parsed };
     },
   });
 }
@@ -554,8 +562,13 @@ export default {
       const serve = state.settings.trackServe ? ui.pendingServe : undefined;
       api.update((draft) => {
         if (!draft.active) return;
-        if (draft.settings.scoringMode === 'points') addPoint(draft.active, side, tag || undefined, serve);
-        else addGame(draft.active, side);
+        // Num tie-break é sempre ponto a ponto, seja qual for a preferência.
+        const emTiebreak = Boolean(derive(draft.active).tiebreak);
+        if (draft.settings.scoringMode === 'points' || emTiebreak) {
+          addPoint(draft.active, side, tag || undefined, emTiebreak ? undefined : serve);
+        } else {
+          addGame(draft.active, side);
+        }
       });
       // Cada ponto novo começa outra vez no primeiro serviço.
       setUi({ pendingTag: null, pendingServe: 1 });
@@ -580,12 +593,13 @@ export default {
     },
 
     'match:manualSet': async (el, event, api) => {
-      const result = await promptManualSet();
+      const live = derive(api.state.active);
+      const result = await promptManualSet(live.cfg, live.superDecider);
       if (!result) return;
       let error = null;
       api.update((draft) => {
         if (!draft.active) return;
-        const outcome = addManualSet(draft.active, result[0], result[1]);
+        const outcome = addManualSet(draft.active, result.games[0], result.games[1], result.tiebreak);
         if (!outcome.ok) error = outcome.error;
       });
       if (error) toast(error, 'bad');

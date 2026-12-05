@@ -6,7 +6,7 @@ Aplicação pessoal para ténis amador de competição: avaliar o adversário no
 aquecimento, obter um plano de jogo concreto, registar o encontro ponto a
 ponto e aprender, encontro a encontro, o que funciona contra quem.
 
-Versão 2.9.1 · aplicação web estática · sem dependências · português de Portugal.
+Versão 2.10.0 · aplicação web estática · sem dependências · português de Portugal.
 
 ---
 
@@ -21,8 +21,9 @@ recomendação diz porque foi escolhida.
 **Durante o encontro.** Um toque por jogo. Num só ecrã: o set em curso em
 destaque, quem serve a seguir, o aviso de quem está a servir para o set ou
 para o encontro, a evolução jogo a jogo, a estratégia em curso e a revisão
-tática. Tie-break e super tie-break tratados sozinhos; desfazer exato. Valida
-cada hipótese em campo: o que resultou fica, o que não resultou sai do plano.
+tática. A 6-6 os botões passam sozinhos a contar pontos, e o set decisivo em
+super tie-break conta pontos até 10; desfazer exato. Valida cada hipótese em
+campo: o que resultou fica, o que não resultou sai do plano.
 
 Formatos: 1 set, melhor de 3, melhor de 5,
 pro set até 9 jogos e treino. Quem quiser mais detalhe pode ligar o registo

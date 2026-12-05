@@ -33,6 +33,12 @@ import {
   compactScore,
   setIsWon,
   isPlausibleSetScore,
+  parseSetText,
+  formatSetText,
+  formatOf,
+  decidingSetIndex,
+  validateSetSequence,
+  scoreline,
   ME,
   OPP,
 } from '../src/domain/scoring.js';
@@ -229,6 +235,143 @@ test('o super tie-break só aceita 1-0 como resultado de set', () => {
   assert.equal(bad.ok, false);
   assert.match(bad.error, /super tie-break/i);
   assert.equal(addManualSet(match, 1, 0).ok, true);
+});
+
+test('no registo ao jogo, o 6-6 abre o tie-break e passa a contar pontos', () => {
+  const match = newMatch();
+  for (let i = 0; i < 6; i += 1) {
+    addGame(match, ME);
+    addGame(match, OPP);
+  }
+  const state = derive(match);
+  assert.deepEqual(state.current.games, [6, 6]);
+  assert.ok(state.tiebreak, 'a 6-6 tem de haver tie-break');
+  assert.equal(addGame(match, ME), false, 'em tie-break nao se registam jogos');
+  assert.deepEqual(derive(match).current.games, [6, 6], 'o marcador nao se mexeu');
+
+  for (let i = 0; i < 7; i += 1) addPoint(match, ME);
+  const done = derive(match);
+  assert.deepEqual(done.sets[0].games, [7, 6]);
+  assert.deepEqual(done.sets[0].tiebreak, [7, 0]);
+});
+
+test('um super tie-break decisivo nao fecha aos seis pontos', () => {
+  const match = newMatch({ decider: 'super' });
+  addManualSet(match, 6, 4);
+  addManualSet(match, 4, 6);
+  assert.equal(derive(match).superDecider, true);
+  assert.equal(addGame(match, ME), false, 'no super tie-break nao ha jogos');
+
+  for (let i = 0; i < 6; i += 1) addPoint(match, ME);
+  for (let i = 0; i < 2; i += 1) addPoint(match, OPP);
+  const mid = derive(match);
+  assert.equal(mid.complete, false, '6:2 no super tie-break nao acaba o encontro');
+  assert.deepEqual(mid.tiebreak, [6, 2]);
+
+  for (let i = 0; i < 4; i += 1) addPoint(match, ME);
+  const end = derive(match);
+  assert.equal(end.complete, true);
+  assert.deepEqual(end.sets[2].tiebreak, [10, 2]);
+  assert.deepEqual(end.sets[2].games, [1, 0]);
+});
+
+test('registos antigos feitos ao jogo durante um tie-break fecham o set sem inventar pontos', () => {
+  const match = newMatch();
+  for (let i = 0; i < 6; i += 1) {
+    addGame(match, ME);
+    addGame(match, OPP);
+  }
+  match.score.log.push({ k: 'g', s: ME });
+  const state = derive(match);
+  assert.deepEqual(state.sets[0].games, [7, 6]);
+  assert.equal(state.sets[0].tiebreak, null, 'nao se inventa uma contagem de pontos');
+  assert.equal(state.sets[0].winner, ME);
+});
+
+test('parseSetText le jogos, tie-breaks e super tie-breaks', () => {
+  const cfg = formatOf({ format: 'bo3' });
+
+  assert.deepEqual(parseSetText('6:4', cfg), { ok: true, games: [6, 4], tiebreak: null });
+  assert.deepEqual(parseSetText(' 3-6 ', cfg), { ok: true, games: [3, 6], tiebreak: null });
+
+  const tb = parseSetText('7:6(5)', cfg);
+  assert.deepEqual(tb.games, [7, 6]);
+  assert.deepEqual(tb.tiebreak, [7, 5]);
+
+  const longo = parseSetText('6:7(8)', cfg);
+  assert.deepEqual(longo.tiebreak, [8, 10], 'a 8 do perdedor corresponde 10 do vencedor');
+
+  const sup = parseSetText('4:10', cfg, { super: true });
+  assert.deepEqual(sup.games, [0, 1]);
+  assert.deepEqual(sup.tiebreak, [4, 10]);
+
+  assert.equal(parseSetText('7:0', cfg).ok, false, '7:0 nao e um set');
+  assert.equal(parseSetText('6:4(3)', cfg).ok, false, 'um 6:4 nao foi ao tie-break');
+  assert.equal(parseSetText('6:3', cfg, { super: true }).ok, false, 'o super tie-break conta pontos');
+  assert.equal(parseSetText('10:9', cfg, { super: true }).ok, false, 'faltam dois de diferenca');
+  assert.equal(parseSetText('', cfg).ok, false);
+});
+
+test('formatSetText escreve o que parseSetText volta a ler', () => {
+  const cfg = formatOf({ format: 'bo3' });
+  for (const texto of ['6:4', '7:5', '7:6(5)', '2:6']) {
+    const lido = parseSetText(texto, cfg);
+    assert.equal(lido.ok, true, `${texto} devia ser aceite`);
+    assert.equal(formatSetText({ games: lido.games, tiebreak: lido.tiebreak }), texto);
+  }
+  const sup = parseSetText('4:10', cfg, { super: true });
+  assert.equal(formatSetText({ games: sup.games, tiebreak: sup.tiebreak }), '4:10');
+});
+
+test('um encontro com set decisivo em super tie-break le-se todo de uma vez', () => {
+  const cfg = formatOf({ format: 'bo3' });
+  const superIndex = decidingSetIndex(cfg);
+  assert.equal(superIndex, 2, 'no melhor de 3 o decisivo e o terceiro set');
+
+  const seed = '6:3; 6:7(4); 4:10'
+    .split(/[,;]/)
+    .map((chunk) => chunk.trim())
+    .filter(Boolean)
+    .map((chunk, index) => {
+      const lido = parseSetText(chunk, cfg, { super: index === superIndex });
+      assert.equal(lido.ok, true, `${chunk} devia ser aceite: ${lido.error || ''}`);
+      return { games: lido.games, tiebreak: lido.tiebreak };
+    });
+
+  assert.equal(validateSetSequence(seed, cfg, 'super').ok, true);
+
+  const match = normalizeMatch({
+    ...context,
+    format: 'bo3',
+    decider: 'super',
+    ending: 'normal',
+    score: { seed, log: [], firstServer: ME },
+  });
+  const state = derive(match);
+  assert.equal(state.complete, true);
+  assert.equal(state.winner, OPP, 'perdeu o super tie-break, perdeu o encontro');
+  assert.deepEqual(state.setsWon, [1, 2]);
+  assert.equal(resultFor('normal', state), 'D');
+  assert.ok(scoreline(match).includes('4:10'), 'o marcador mostra o super tie-break');
+});
+
+test('nao se aceita um set depois do encontro estar decidido', () => {
+  const cfg = formatOf({ format: 'bo3' });
+  const seed = [
+    { games: [6, 3], tiebreak: null },
+    { games: [7, 6], tiebreak: [7, 5] },
+    { games: [0, 1], tiebreak: [4, 10] },
+  ];
+  const outcome = validateSetSequence(seed, cfg, 'super');
+  assert.equal(outcome.ok, false, '2-0 no melhor de 3 nao leva terceiro set');
+  assert.match(outcome.error, /set 3/);
+
+  assert.equal(
+    validateSetSequence([{ games: [6, 3], tiebreak: null }], cfg, 'super').ok,
+    true,
+    'um encontro por acabar e valido',
+  );
+  assert.equal(validateSetSequence(seed, formatOf({ format: 'training' })).ok, true, 'o treino nao tem limite');
 });
 
 test('o formato antigo com super tie-break é convertido', () => {

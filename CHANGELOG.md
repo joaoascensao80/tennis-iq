@@ -5,6 +5,40 @@ Versões segundo [SemVer](https://semver.org/lang/pt-BR/).
 
 ---
 
+## [2.10.0] — 2026-12-05
+
+### Corrigido
+
+- **A 6-6 não havia forma de registar o tie-break.** Com o registo ao jogo, o
+  botão "Jogo meu" saltava de 6-6 para 7-6 sem passar pelo tie-break: o motor
+  somava um jogo e dava o set por ganho. Agora, assim que o set chega a 6-6, os
+  botões passam a "Ponto meu" e "Ponto dele" e o tie-break conta-se ponto a
+  ponto, voltando aos jogos quando o set fecha.
+- **O super tie-break decisivo contava jogos em vez de pontos.** Num melhor de
+  3 ou de 5 com set decisivo em super tie-break, o registo ao jogo acumulava
+  "jogos" até 6-2 e fechava o encontro a meio do tie-break. O super tie-break
+  passa a contar sempre pontos, até 10 com dois de diferença.
+- **A edição de um resultado guardado recusava marcadores com tie-break.**
+  "6:3; 6:7(5); 4:10" era rejeitado: o campo só lia jogos, sem parêntesis nem
+  pontos de super tie-break, e separava apenas por vírgulas. Passa a aceitar
+  `6:4`, `7:6(5)` — os pontos de quem perdeu o tie-break entre parêntesis — e,
+  no set decisivo em super tie-break, os pontos (`10:8`), com vírgula ou ponto
+  e vírgula a separar. O campo abre já preenchido nesta notação.
+
+### Acrescentado
+
+- **Introduzir set aceita o tie-break.** O diálogo passou de duas caixas de
+  jogos a um único campo na notação de sempre, com o super tie-break decisivo
+  pedido em pontos.
+- **Sequências de sets impossíveis são recusadas.** Um terceiro set depois de
+  um 2-0 num melhor de 3 deixa de ser aceite, com a explicação do que está
+  errado em vez de um erro genérico de formato.
+- Sete verificações novas em `npm run check`, agora 83: tie-break no registo ao
+  jogo, super tie-break que não fecha aos seis pontos, leitura e escrita de
+  marcadores, e validação da sequência de sets.
+
+---
+
 ## [2.9.1] — 2026-12-01
 
 ### Corrigido

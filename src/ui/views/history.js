@@ -21,7 +21,16 @@ import {
   resultFor,
   nameKey,
 } from '../../domain/model.js';
-import { derive, compactScore, scoreline, setIsWon, formatOf, decidingSetIndex } from '../../domain/scoring.js';
+import {
+  derive,
+  compactScore,
+  scoreline,
+  formatOf,
+  decidingSetIndex,
+  parseSetText,
+  formatSetText,
+  validateSetSequence,
+} from '../../domain/scoring.js';
 import { opponents, patterns } from '../../domain/stats.js';
 import { TACTIC_BY_ID } from '../../tactics/rules.js';
 import { exportJSON, replaceState } from '../../core/store.js';
@@ -133,9 +142,7 @@ function matchDetail(state, match) {
 /* --- Edicao --------------------------------------------------------------- */
 
 function editForm(state, match) {
-  const setsText = derive(match)
-    .sets.map((s) => `${s.games[0]}:${s.games[1]}`)
-    .join(', ');
+  const setsText = derive(match).sets.map(formatSetText).join(', ');
 
   return html`
     <form class="stack" data-action="history:save">
@@ -205,11 +212,13 @@ function editForm(state, match) {
             ${raw(
               field({
                 label: 'Sets',
-                control: `<input id="ed-sets" value="${esc(setsText)}" placeholder="6:4, 7:5">`,
+                control: `<input id="ed-sets" value="${esc(setsText)}" placeholder="6:4, 7:6(5)">`,
                 hint:
-                  `Resultados possíveis neste formato: até ${FORMATS[match.format].gamesPerSet}:${FORMATS[match.format].gamesPerSet - 2}, ` +
+                  `Um set por campo, separados por vírgula ou ponto e vírgula. Resultados possíveis neste formato: até ${FORMATS[match.format].gamesPerSet}:${FORMATS[match.format].gamesPerSet - 2}, ` +
                   `${FORMATS[match.format].gamesPerSet + 1}:${FORMATS[match.format].gamesPerSet - 1} ou ` +
-                  `${FORMATS[match.format].gamesPerSet + 1}:${FORMATS[match.format].gamesPerSet}. ` +
+                  `${FORMATS[match.format].gamesPerSet + 1}:${FORMATS[match.format].gamesPerSet}, ` +
+                  `este último com os pontos de quem perdeu o tie-break entre parêntesis: ${FORMATS[match.format].gamesPerSet + 1}:${FORMATS[match.format].gamesPerSet}(5). ` +
+                  'Com set decisivo em super tie-break, escreve o último set em pontos: 10:8. ' +
                   'Alterar o marcador descarta a sequência ponto a ponto, para não guardar uma evolução falsa.',
               }),
             )}
@@ -773,57 +782,44 @@ export default {
     'history:save': (form, event, api) => {
       const value = (id) => form.querySelector(`#${id}`).value.trim();
       const setsText = value('ed-sets');
-      const parsed = setsText
-        ? setsText.split(',').map((chunk) => {
-            const parts = chunk.trim().match(/^(\d+)\s*[:–-]\s*(\d+)$/);
-            return parts ? [Number(parts[1]), Number(parts[2])] : null;
-          })
-        : [];
-
-      if (parsed.some((entry) => !entry)) {
-        toast('Formato de sets inválido. Usa "6:4, 7:5".', 'bad');
-        return;
-      }
       if (!value('ed-opponent') || !value('ed-date') || !value('ed-time')) {
         toast('Adversário, data e hora são obrigatórios.', 'bad');
         return;
       }
 
-      // Validacao estrita: 7:0 ou 8:3 nao sao resultados de set possiveis.
+      // Validacao estrita, set a set: 7:0 ou 8:3 nao existem, e o set
+      // decisivo em super tie-break le-se em pontos (10:8), nao em jogos.
       const cfg = formatOf({ format: value('ed-format') });
       const decider = value('ed-decider');
       const superIndex = decider === 'super' ? decidingSetIndex(cfg) : -1;
-      const badIndex = parsed.findIndex(
-        (games, index) => !setIsWon(games, cfg, { super: index === superIndex }),
-      );
-      if (badIndex !== -1) {
-        const [a, b] = parsed[badIndex];
-        toast(
-          badIndex === superIndex
-            ? `O set decisivo é um super tie-break: regista-o como 1:0 ou 0:1, não ${a}:${b}.`
-            : `${a}:${b} não é um resultado de set possível neste formato.`,
-          'bad',
-        );
-        return;
-      }
-      if (cfg.setsToWin > 0) {
-        const won = [
-          parsed.filter((g) => g[0] > g[1]).length,
-          parsed.filter((g) => g[1] > g[0]).length,
-        ];
-        if (Math.max(...won) > cfg.setsToWin) {
-          toast(`Sets a mais para o formato escolhido (${cfg.label.toLowerCase()}).`, 'bad');
+      const chunks = setsText
+        ? setsText
+            .split(/[,;]/)
+            .map((chunk) => chunk.trim())
+            .filter(Boolean)
+        : [];
+      const parsed = [];
+      for (let index = 0; index < chunks.length; index += 1) {
+        const outcome = parseSetText(chunks[index], cfg, { super: index === superIndex });
+        if (!outcome.ok) {
+          toast(outcome.error, 'bad');
           return;
         }
+        parsed.push({ games: outcome.games, tiebreak: outcome.tiebreak || null });
       }
+
+      const sequencia = validateSetSequence(parsed, cfg, decider);
+      if (!sequencia.ok) {
+        toast(sequencia.error, 'bad');
+        return;
+      }
+      const nextText = parsed.map(formatSetText).join(', ');
 
       api.update((draft) => {
         const match = draft.matches.find((m) => m.id === ui.editingId);
         if (!match) return;
 
-        const previous = derive(match)
-          .sets.map((s) => `${s.games[0]}:${s.games[1]}`)
-          .join(', ');
+        const previous = derive(match).sets.map(formatSetText).join(', ');
 
         const opponent = ensureOpponent(draft, value('ed-opponent'));
         Object.assign(match, {
@@ -843,9 +839,9 @@ export default {
         match.profile.notes = form.querySelector('#ed-notes-profile').value;
         match.profile.observed = form.querySelector('#ed-observed').value;
 
-        if (previous !== setsText) {
+        if (previous !== nextText) {
           match.score = {
-            seed: parsed.map(([a, b]) => ({ games: [a, b], tiebreak: null })),
+            seed: parsed.map((set) => ({ games: [...set.games], tiebreak: set.tiebreak })),
             log: [],
             firstServer: match.score.firstServer,
           };

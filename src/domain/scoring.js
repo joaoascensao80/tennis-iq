@@ -242,7 +242,17 @@ export function derive(match) {
     }
 
     if (event.k === 'g') {
-      winGame(event.s);
+      // Num tie-break contam-se pontos, nao jogos. Registos antigos feitos
+      // ao jogo durante um tie-break fecham o set a favor desse lado, sem
+      // inventar uma contagem de pontos que ninguem registou.
+      if (tiebreak) {
+        current.games[event.s] += 1;
+        gamesPlayed += 1;
+        history.push({ set: sets.length + 1, games: [...current.games], winner: event.s });
+        closeSet();
+      } else {
+        winGame(event.s);
+      }
       continue;
     }
 
@@ -348,6 +358,8 @@ export function addPoint(match, side, tag, serve) {
 export function addGame(match, side) {
   const state = derive(match);
   if (state.complete) return false;
+  // Durante um tie-break a interface tem de registar pontos.
+  if (state.tiebreak) return false;
   match.score.log.push({ k: 'g', s: side });
   return true;
 }
@@ -526,4 +538,95 @@ export function momentum(state, count = 4) {
     .slice(-count)
     .map((h) => (h.winner === ME ? 'M' : 'A'))
     .join('');
+}
+
+/* -------------------------------------------------------------------------
+   Marcadores escritos a mao
+   ------------------------------------------------------------------------- */
+
+/**
+ * Le um set escrito a mao.
+ *
+ * Aceita as tres formas em que um resultado se escreve:
+ *   "6:4"      jogos
+ *   "7:6(5)"   jogos, com os pontos do perdedor do tie-break entre parentesis
+ *   "4:10"     num set decidido por super tie-break, os proprios pontos
+ *
+ * @param {string} text
+ * @param {object} cfg formato do encontro
+ * @param {{ super?: boolean }} [options] o set e um super tie-break decisivo
+ * @returns {{ ok: boolean, games?: number[], tiebreak?: number[]|null, error?: string }}
+ */
+export function parseSetText(text, cfg, options = {}) {
+  const clean = String(text || '').trim().replace(/^\[|\]$/g, '');
+  const match = clean.match(/^(\d+)\s*[:–-]\s*(\d+)\s*(?:\((\d+)\))?$/);
+  if (!match) return { ok: false, error: `"${clean}" não é um resultado de set.` };
+
+  const a = Number(match[1]);
+  const b = Number(match[2]);
+
+  // Set decisivo jogado como super tie-break: os numeros sao pontos.
+  if (options.super) {
+    const target = 10;
+    if (Math.max(a, b) < target || Math.abs(a - b) < 2) {
+      return { ok: false, error: `O super tie-break vai a ${target} pontos com dois de diferença: ${a}:${b} não fecha.` };
+    }
+    return { ok: true, games: a > b ? [1, 0] : [0, 1], tiebreak: [a, b] };
+  }
+
+  if (!setIsWon([a, b], cfg)) {
+    return { ok: false, error: `${a}:${b} não é um resultado de set possível neste formato.` };
+  }
+
+  // 7:6(5) — o numero entre parentesis sao os pontos de quem perdeu o tie-break.
+  const decidedByTiebreak = Math.min(a, b) === cfg.tiebreakAt && Math.max(a, b) === cfg.tiebreakAt + 1;
+  if (match[3] !== undefined) {
+    if (!decidedByTiebreak) {
+      return { ok: false, error: `${a}:${b} não foi decidido por tie-break, por isso não leva pontos entre parêntesis.` };
+    }
+    const loser = Number(match[3]);
+    const winner = Math.max(cfg.tiebreakTo, loser + 2);
+    return { ok: true, games: [a, b], tiebreak: a > b ? [winner, loser] : [loser, winner] };
+  }
+
+  return { ok: true, games: [a, b], tiebreak: null };
+}
+
+/**
+ * Valida uma sequencia de sets introduzida a mao: nenhum set pode vir depois
+ * do encontro ja estar decidido. Sem isto aceitava-se 6:3, 7:6, 4:10 num
+ * melhor de 3 — e um encontro que ja tinha acabado dois sets antes.
+ */
+export function validateSetSequence(sets, cfg, decider = 'set') {
+  if (!cfg.setsToWin || cfg.setsToWin <= 0) return { ok: true };
+  const won = [0, 0];
+  for (let index = 0; index < sets.length; index += 1) {
+    if (Math.max(...won) >= cfg.setsToWin) {
+      const lider = won[0] > won[1] ? 'Ganhaste' : 'Perdeste';
+      return {
+        ok: false,
+        error:
+          `${lider} os primeiros ${cfg.setsToWin} sets: o encontro acabou aí e o set ${index + 1} ` +
+          'não pode existir. Confirma de quem são os jogos de cada set.',
+      };
+    }
+    const set = sets[index];
+    won[set.games[0] > set.games[1] ? ME : OPP] += 1;
+  }
+  const esperado = decidingSetIndex(cfg);
+  if (decider === 'super' && sets.length > esperado + 1) {
+    return { ok: false, error: `Sets a mais: o ${esperado + 1}.º é o decisivo.` };
+  }
+  return { ok: true };
+}
+
+/**
+ * Escreve um set na mesma notacao que `parseSetText` le, para preencher
+ * o campo de edicao com aquilo que o utilizador reconhece.
+ */
+export function formatSetText(set) {
+  if (!set) return '';
+  if (isSuperSet(set)) return `${set.tiebreak[0]}:${set.tiebreak[1]}`;
+  const base = `${set.games[0]}:${set.games[1]}`;
+  return set.tiebreak ? `${base}(${Math.min(...set.tiebreak)})` : base;
 }
